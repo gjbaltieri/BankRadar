@@ -16,8 +16,9 @@ export function dataParser(data: string, baseUrl: string, selectors: string[]): 
                     if (url.protocol === 'http:' || url.protocol === 'https:') {
                         articles.push({
                             title: titulo,
-                            url: new URL(href, baseUrl).toString(),
-                            source: baseUrl
+                            url: url.toString(),
+                            source: baseUrl,
+                            collectedAt: new Date(Date.now())
                         })
                     }
                 } catch (error) {

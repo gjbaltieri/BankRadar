@@ -17,21 +17,30 @@ describe('dataParser', () => {
         `;
 
         // Act
+        const before = Date.now();
         const result = dataParser(html, baseUrl, ['h2 a', 'h3 a']);
+        const after = Date.now();
 
         // Assert
-        assert.deepEqual(result, [
-            {
-                title: 'Itaú registra lucro recorde',
-                url: 'https://www.infomoney.com.br/mercados/itau-lucro-recorde',
-                source: baseUrl,
-            },
-            {
-                title: 'Bradesco amplia crédito',
-                url: 'https://externo.com/bradesco-credito',
-                source: baseUrl,
-            },
-        ]);
+        assert.deepEqual(
+            result.map(({ title, url, source }) => ({ title, url, source })),
+            [
+                {
+                    title: 'Itaú registra lucro recorde',
+                    url: 'https://www.infomoney.com.br/mercados/itau-lucro-recorde',
+                    source: baseUrl,
+                },
+                {
+                    title: 'Bradesco amplia crédito',
+                    url: 'https://externo.com/bradesco-credito',
+                    source: baseUrl,
+                },
+            ]
+        );
+        for (const article of result) {
+            assert.ok(article.collectedAt instanceof Date);
+            assert.ok(article.collectedAt.getTime() >= before && article.collectedAt.getTime() <= after);
+        }
     });
 
     it('deve ignorar links sem href ou com título vazio/apenas espaços', () => {
@@ -74,13 +83,17 @@ describe('dataParser', () => {
         const result = dataParser(html, baseUrl, ['h2 a']);
 
         // Assert
-        assert.deepEqual(result, [
-            {
-                title: 'Taxa Selic mantida',
-                url: 'https://www.infomoney.com.br/mercados/selic',
-                source: baseUrl,
-            },
-        ]);
+        assert.deepEqual(
+            result.map(({ title, url, source }) => ({ title, url, source })),
+            [
+                {
+                    title: 'Taxa Selic mantida',
+                    url: 'https://www.infomoney.com.br/mercados/selic',
+                    source: baseUrl,
+                },
+            ]
+        );
+        assert.ok(result[0]?.collectedAt instanceof Date);
     });
 
     it('deve ignorar links com esquemas não-HTTP (javascript: e mailto:)', () => {
@@ -95,12 +108,16 @@ describe('dataParser', () => {
         const result = dataParser(html, baseUrl, ['h2 a']);
 
         // Assert
-        assert.deepEqual(result, [
-            {
-                title: 'Decisão do Bacen',
-                url: 'https://www.infomoney.com.br/mercados/bacen',
-                source: baseUrl,
-            },
-        ]);
+        assert.deepEqual(
+            result.map(({ title, url, source }) => ({ title, url, source })),
+            [
+                {
+                    title: 'Decisão do Bacen',
+                    url: 'https://www.infomoney.com.br/mercados/bacen',
+                    source: baseUrl,
+                },
+            ]
+        );
+        assert.ok(result[0]?.collectedAt instanceof Date);
     });
 });

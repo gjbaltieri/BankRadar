@@ -8,6 +8,7 @@ describe('titleFilter', () => {
         title,
         url,
         source: 'https://exemplo.com/',
+        collectedAt: new Date('2026-01-01T00:00:00.000Z'),
     });
 
     it('deve manter artigos que contenham palavras-chave de bancos, reguladores ou indicadores', () => {

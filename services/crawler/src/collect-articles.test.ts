@@ -53,23 +53,29 @@ describe('collectArticles', () => {
         assert.equal((firstCallArgs?.[1] as { timeout?: number })?.timeout, 10_000);
         assert.equal((firstCallArgs?.[1] as { responseType?: string })?.responseType, 'text');
 
-        assert.deepEqual(result, [
-            {
-                title: 'Bradesco divulga balanço trimestral',
-                url: 'https://portala.com.br/noticia/1',
-                source: 'https://portala.com.br/mercados/',
-            },
-            {
-                title: 'IPCA desacelera em outubro',
-                url: 'https://portala.com.br/noticia/3',
-                source: 'https://portala.com.br/economia/',
-            },
-            {
-                title: 'Banco Central atualiza regras do Open Finance',
-                url: 'https://portalb.com.br/materia/4',
-                source: 'https://portalb.com.br/financas/',
-            },
-        ]);
+        assert.deepEqual(
+            result.map(({ title, url, source }) => ({ title, url, source })),
+            [
+                {
+                    title: 'Bradesco divulga balanço trimestral',
+                    url: 'https://portala.com.br/noticia/1',
+                    source: 'https://portala.com.br/mercados/',
+                },
+                {
+                    title: 'IPCA desacelera em outubro',
+                    url: 'https://portala.com.br/noticia/3',
+                    source: 'https://portala.com.br/economia/',
+                },
+                {
+                    title: 'Banco Central atualiza regras do Open Finance',
+                    url: 'https://portalb.com.br/materia/4',
+                    source: 'https://portalb.com.br/financas/',
+                },
+            ]
+        );
+        for (const article of result) {
+            assert.ok(article.collectedAt instanceof Date);
+        }
     });
 
     it('deve remover artigos duplicados com a mesma URL entre fontes diferentes', async () => {
