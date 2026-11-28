@@ -1,1 +1,2 @@
-services/crawler/node_modules/
+node_modules/
+.env
