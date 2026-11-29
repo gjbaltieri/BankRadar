@@ -3,7 +3,7 @@ import { normalizeText } from "../utils/normalize-text";
 import { banks } from '../config/banks'
 
 const sectorKeywords: string[] = [
-    ...banks,
+    ...banks.flatMap(bank => bank.terms),
     // Setor bancário e variações
     'banco',
     'bancos',
