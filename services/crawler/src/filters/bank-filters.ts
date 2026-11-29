@@ -1,77 +1,65 @@
 import type { Article } from "../interface/Article";
+import { normalizeText } from "../utils/normalize-text";
+import { banks } from '../config/banks'
 
-const keywords: string[] = [
-    //Nomes de bancos
-    'Banco do Brasil',
-    'Bradesco',
-    'Itaú',
-    'Santander',
-    'Caixa Econômica Federal',
-    'BTG Pactual',
-    'Nubank',
-    'Banco Inter',
-    'C6 Bank',
-    'Banco Safra',
-    'Banco Pan',
-    'Banco BMG',
-    'Sicredi',
-    'Sicoob',
+const sectorKeywords: string[] = [
+    ...banks,
+    // Setor bancário e variações
+    'banco',
+    'bancos',
+    'bancário',
+    'bancária',
+    'bancários',
+    'bancárias',
+    'fintech',
+    'fintechs',
+    'instituição financeira',
+    'instituições financeiras',
+    'sistema financeiro',
+    'mercado financeiro',
+    'Febraban',
 
-    // Órgãos reguladores
-    'Banco Central',
+    // Órgãos reguladores e garantia
     'Bacen',
+    'Copom',
     'CMN',
     'CVM',
     'Conselho Monetário Nacional',
+    'FGC',
 
-    // Crédito e financiamento
+    // Crédito e produtos bancários
     'crédito',
     'empréstimo',
+    'empréstimos',
     'financiamento',
+    'financiamentos',
     'consignado',
-    'cartão de crédito',
-    'limite de crédito',
-    'crédito imobiliário',
-    'crédito rural',
+    'cheque especial',
+    'conta corrente',
+    'conta digital',
+    'Pix',
+    'open finance',
 
-    // Indicadores financeiros
+    // Indicadores e riscos
     'juros',
-    'taxa Selic',
+    'Selic',
     'inadimplência',
-    'spread bancário',
+    'spread',
     'IPCA',
     'inflação',
-    'taxa de juros',
     'endividamento',
-
-    // Mercado financeiro
-    'instituições financeiras',
-    'mercado financeiro',
-    'sistema financeiro',
-    'fintechs',
-    'PIX',
-    'open finance',
-    'regulação bancária',
-    'liquidez bancária',
-    'falência bancária',
-    'recuperação judicial',
-
-    // Riscos e problemas bancários
-    'risco de crédito',
     'provisão para devedores',
-    'fraude bancária',
-    'intervenção bancária',
+    'recuperação judicial',
     'liquidação extrajudicial',
-    'reestruturação financeira']
+    'reestruturação financeira',
+];
 
-export function titleFilter(articles: Article[]) {
+export function titleFilter(articles: Article[]): Article[] {
     return articles.filter(article => {
-        const titulo = " " + article.title
-            .toLowerCase()
-            .replace(/[^\p{L}\p{N}]+/gu, " ") + " ";
+        const titulo = ` ${normalizeText(article.title)} `;
 
-        return keywords.some(keyword =>
-            titulo.includes(" " + keyword.toLowerCase() + " ")
+        return sectorKeywords.some(keyword =>
+            titulo.includes(` ${normalizeText(keyword)} `)
         );
     });
 }

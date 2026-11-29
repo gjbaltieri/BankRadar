@@ -1,0 +1,16 @@
+export const banks: string[] = [
+    'Banco do Brasil',
+    'Bradesco',
+    'Itaú',
+    'Santander',
+    'Caixa Econômica Federal',
+    'BTG Pactual',
+    'Nubank',
+    'Banco Inter',
+    'C6 Bank',
+    'Banco Safra',
+    'Banco Pan',
+    'Banco BMG',
+    'Sicredi',
+    'Sicoob',
+]
