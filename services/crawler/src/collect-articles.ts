@@ -14,15 +14,14 @@ export async function collectArticles(sites: Site[]) {
                     timeout: 10_000,
                     responseType: 'text',
                     headers: {
-                        'User-Agent': 'Mozilla/5.0'
+                        'User-Agent': 'BankRadarBot/1.0 (+https://github.com/gjbaltieri/BankRadar)'
                     }
-                },)
+                })
                 const results = dataParser(data, source, site.selectors)
 
                 const validArticle = titleFilter(results)
 
                 articles.push(...validArticle)
-
             }
 
             catch (error) {
