@@ -44,7 +44,7 @@ describe('collectArticles', () => {
         }));
 
         // Act
-        const result = await collectArticles(sites);
+        const result = await collectArticles(sites, 0);
 
         // Assert
         assert.equal(getMock.mock.callCount(), 3);
@@ -94,7 +94,7 @@ describe('collectArticles', () => {
         }));
 
         // Act
-        const result = await collectArticles(sites);
+        const result = await collectArticles(sites, 0);
 
         // Assert
         assert.equal(result.length, 1);
@@ -112,7 +112,7 @@ describe('collectArticles', () => {
             },
         ];
 
-        const errorLogMock = mock.method(console, 'error', () => {});
+        const errorLogMock = mock.method(console, 'error', () => { });
         mock.method(axios, 'get', async (url: string) => {
             if (url.endsWith('/erro/')) {
                 throw new Error('ECONNRESET');
@@ -123,7 +123,7 @@ describe('collectArticles', () => {
         });
 
         // Act
-        const result = await collectArticles(sites);
+        const result = await collectArticles(sites, 0);
 
         // Assert
         assert.equal(errorLogMock.mock.callCount(), 1);
@@ -136,14 +136,56 @@ describe('collectArticles', () => {
         const getMock = mock.method(axios, 'get', async () => ({ data: '' }));
 
         // Act
-        const fromEmptySites = await collectArticles([]);
-        const fromEmptySources = await collectArticles([
-            { title: 'Vazio', domain: 'https://vazio.com', sources: [], selectors: ['h2 a'] },
-        ]);
+        const fromEmptySites = await collectArticles([], 0);
+        const fromEmptySources = await collectArticles(
+            [{ title: 'Vazio', domain: 'https://vazio.com', sources: [], selectors: ['h2 a'] }],
+            0
+        );
 
         // Assert
         assert.deepEqual(fromEmptySites, []);
         assert.deepEqual(fromEmptySources, []);
         assert.equal(getMock.mock.callCount(), 0);
+    });
+
+    it('RN-08: deve enviar User-Agent identificado e respeitar o intervalo mínimo entre requisições ao mesmo site', async () => {
+        // Arrange
+        const delayMs = 20;
+        const sites: Site[] = [
+            {
+                title: 'Portal A',
+                domain: 'https://portala.com.br',
+                sources: [
+                    'https://portala.com.br/mercados/',
+                    'https://portala.com.br/economia/',
+                    'https://portala.com.br/financas/',
+                ],
+                selectors: ['h2 a'],
+            },
+        ];
+
+        const callTimestamps: number[] = [];
+        const getMock = mock.method(axios, 'get', async () => {
+            callTimestamps.push(performance.now());
+            return { data: '' };
+        });
+
+        // Act
+        await collectArticles(sites, delayMs);
+
+        // Assert
+        assert.equal(getMock.mock.callCount(), 3);
+        for (const call of getMock.mock.calls) {
+            const config = call.arguments[1] as { headers?: Record<string, string> };
+            assert.equal(
+                config?.headers?.['User-Agent'],
+                'BankRadarBot/1.0 (+https://github.com/gjbaltieri/BankRadar)'
+            );
+        }
+
+        const firstInterval = callTimestamps[1]! - callTimestamps[0]!;
+        const secondInterval = callTimestamps[2]! - callTimestamps[1]!;
+        assert.ok(firstInterval >= delayMs - 5, `Esperado intervalo >= ${delayMs - 5}ms, recebido ${firstInterval.toFixed(1)}ms`);
+        assert.ok(secondInterval >= delayMs - 5, `Esperado intervalo >= ${delayMs - 5}ms, recebido ${secondInterval.toFixed(1)}ms`);
     });
 });
