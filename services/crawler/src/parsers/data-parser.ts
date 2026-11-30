@@ -13,6 +13,14 @@ export function dataParser(data: string, baseUrl: string, selectors: string[]): 
             if (titulo && href) {
                 try {
                     const url = new URL(href, baseUrl)
+                    // Remove o # e os parâmetros utm_ da URL para evitar notícias duplicadas
+                    url.hash = ''
+                    for (const key of [...url.searchParams.keys()]) {
+                        if (key.toLowerCase().startsWith('utm_')) {
+                            url.searchParams.delete(key)
+                        }
+                    }
+
                     if (url.protocol === 'http:' || url.protocol === 'https:') {
                         articles.push({
                             title: titulo,

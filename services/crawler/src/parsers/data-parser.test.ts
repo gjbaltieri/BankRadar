@@ -120,4 +120,48 @@ describe('dataParser', () => {
         );
         assert.ok(result[0]?.collectedAt instanceof Date);
     });
+
+    it('RN-19: deve remover #fragmento e parâmetros utm_* (inclusive em maiúsculas como UTM_SOURCE)', () => {
+        // Arrange
+        const html = `
+            <h2><a href="/mercados/itau-balanco#comentarios">Itaú divulga balanço</a></h2>
+            <h2><a href="/mercados/nubank-lucro?utm_source=home&utm_medium=banner&utm_campaign=destaque">Nubank cresce</a></h2>
+            <h2><a href="https://externo.com/bradesco?UTM_SOURCE=newsletter&Utm_Term=bancos#secao-2">Bradesco anuncia plano</a></h2>
+        `;
+
+        // Act
+        const result = dataParser(html, baseUrl, ['h2 a']);
+
+        // Assert
+        assert.deepEqual(
+            result.map((article) => article.url),
+            [
+                'https://www.infomoney.com.br/mercados/itau-balanco',
+                'https://www.infomoney.com.br/mercados/nubank-lucro',
+                'https://externo.com/bradesco',
+            ]
+        );
+    });
+
+    it('RN-19: deve preservar parâmetros de query que não são utm_ (ex.: ?id=123)', () => {
+        // Arrange
+        const html = `
+            <h2><a href="/mercados/materia?id=123">Matéria por ID</a></h2>
+            <h2><a href="/mercados/relatorio?id=123&utm_source=home&page=2&UTM_CAMPAIGN=topo#resumo">Relatório misto</a></h2>
+            <h2><a href="/mercados/artigo?ref_utm=abc&id=456">Parâmetro contendo utm sem prefixo</a></h2>
+        `;
+
+        // Act
+        const result = dataParser(html, baseUrl, ['h2 a']);
+
+        // Assert
+        assert.deepEqual(
+            result.map((article) => article.url),
+            [
+                'https://www.infomoney.com.br/mercados/materia?id=123',
+                'https://www.infomoney.com.br/mercados/relatorio?id=123&page=2',
+                'https://www.infomoney.com.br/mercados/artigo?ref_utm=abc&id=456',
+            ]
+        );
+    });
 });
