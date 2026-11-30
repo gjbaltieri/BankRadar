@@ -1,7 +1,8 @@
+import 'dotenv/config'
 import { sites } from './config/sites'
 import { collectArticles } from './collect-articles';
 import { createArticle } from './database/bankRepository';
-
+import { db } from './database/connection/db';
 
 async function main() {
     try {
@@ -15,8 +16,12 @@ async function main() {
             )
         }
         console.log(articles);
+
     } catch (error) {
         console.error("Erro ao processar a requisição:", error);
+    }
+    finally {
+        await db.end() //encerrar conexão com a DB
     }
 }
 await main();
