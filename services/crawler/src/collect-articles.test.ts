@@ -17,12 +17,14 @@ describe('collectArticles', () => {
                 domain: 'https://portala.com.br',
                 sources: ['https://portala.com.br/mercados/', 'https://portala.com.br/economia/'],
                 selectors: ['h2 a'],
+                bodySelectors: [],
             },
             {
                 title: 'Portal B',
                 domain: 'https://portalb.com.br',
                 sources: ['https://portalb.com.br/financas/'],
                 selectors: ['h3 a'],
+                bodySelectors: [],
             },
         ];
 
@@ -86,6 +88,7 @@ describe('collectArticles', () => {
                 domain: 'https://portala.com.br',
                 sources: ['https://portala.com.br/mercados/', 'https://portala.com.br/ultimas/'],
                 selectors: ['h2 a'],
+                bodySelectors: [],
             },
         ];
 
@@ -109,6 +112,7 @@ describe('collectArticles', () => {
                 domain: 'https://instavel.com.br',
                 sources: ['https://instavel.com.br/erro/', 'https://instavel.com.br/ok/'],
                 selectors: ['h2 a'],
+                bodySelectors: [],
             },
         ];
 
@@ -138,7 +142,7 @@ describe('collectArticles', () => {
         // Act
         const fromEmptySites = await collectArticles([], 0);
         const fromEmptySources = await collectArticles(
-            [{ title: 'Vazio', domain: 'https://vazio.com', sources: [], selectors: ['h2 a'] }],
+            [{ title: 'Vazio', domain: 'https://vazio.com', sources: [], selectors: ['h2 a'], bodySelectors: [] }],
             0
         );
 
@@ -161,6 +165,7 @@ describe('collectArticles', () => {
                     'https://portala.com.br/financas/',
                 ],
                 selectors: ['h2 a'],
+                bodySelectors: [],
             },
         ];
 
