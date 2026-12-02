@@ -1,6 +1,6 @@
 import { describe, it, mock, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { db } from './connection/db';
+import { db } from '../connection/db';
 import { createArticle } from './bankRepository';
 
 describe('bankRepository - createArticle', () => {

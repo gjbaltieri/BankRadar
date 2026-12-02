@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import { sites } from './config/sites'
 import { collectArticles } from './collect-articles';
-import { createArticle } from './database/bankRepository';
+import { createArticle } from './database/repository/bankRepository';
 import { db } from './database/connection/db';
 
 async function main() {

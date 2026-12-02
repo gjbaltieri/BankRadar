@@ -1,4 +1,4 @@
-import { db } from "./connection/db";
+import { db } from "../connection/db";
 
 export async function createArticle(
     title: string,
