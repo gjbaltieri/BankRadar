@@ -17,7 +17,7 @@ async function main() {
 
                 if (!saved) continue
 
-                const site = sites.find(s => s.sources.includes(article.source))
+                const site = sites.find(s => s.title === article.source)
 
                 if (!site) continue
 

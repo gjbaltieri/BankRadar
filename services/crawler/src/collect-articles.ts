@@ -19,7 +19,7 @@ export async function collectArticles(sites: Site[], delayMs = Number(process.en
                         'User-Agent': 'BankRadarBot/1.0 (+https://github.com/gjbaltieri/BankRadar)'
                     }
                 })
-                const results = dataParser(data, source, site.selectors)
+                const results = dataParser(data, source, site.selectors, site.title)
 
                 const validArticle = titleFilter(results)
 

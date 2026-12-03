@@ -164,4 +164,19 @@ describe('dataParser', () => {
             ]
         );
     });
+
+    it('RN-20 / RN-35: deve usar sourceName como source quando informado, mantendo baseUrl para resolver links relativos', () => {
+        // Arrange
+        const html = `
+            <h2><a href="/mercados/itau-resultado">Itaú divulga resultado</a></h2>
+        `;
+
+        // Act
+        const result = dataParser(html, baseUrl, ['h2 a'], 'InfoMoney');
+
+        // Assert
+        assert.equal(result.length, 1);
+        assert.equal(result[0]?.url, 'https://www.infomoney.com.br/mercados/itau-resultado');
+        assert.equal(result[0]?.source, 'InfoMoney');
+    });
 });

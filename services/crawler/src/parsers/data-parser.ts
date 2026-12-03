@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio'
 import type { Article } from '../interface/Article'
 
-export function dataParser(data: string, baseUrl: string, selectors: string[]): Article[] {
+export function dataParser(data: string, baseUrl: string, selectors: string[], sourceName: string = baseUrl): Article[] {
     const $ = cheerio.load(data)
     const articles: Article[] = []
 
@@ -25,8 +25,8 @@ export function dataParser(data: string, baseUrl: string, selectors: string[]): 
                         articles.push({
                             title: titulo,
                             url: url.toString(),
-                            source: baseUrl,
-                            collectedAt: new Date(Date.now())
+                            source: sourceName,
+                            collectedAt: new Date(Date.now()),
                         })
                     }
                 } catch (error) {

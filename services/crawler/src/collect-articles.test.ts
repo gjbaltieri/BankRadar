@@ -61,17 +61,17 @@ describe('collectArticles', () => {
                 {
                     title: 'Bradesco divulga balanço trimestral',
                     url: 'https://portala.com.br/noticia/1',
-                    source: 'https://portala.com.br/mercados/',
+                    source: 'Portal A',
                 },
                 {
                     title: 'IPCA desacelera em outubro',
                     url: 'https://portala.com.br/noticia/3',
-                    source: 'https://portala.com.br/economia/',
+                    source: 'Portal A',
                 },
                 {
                     title: 'Banco Central atualiza regras do Open Finance',
                     url: 'https://portalb.com.br/materia/4',
-                    source: 'https://portalb.com.br/financas/',
+                    source: 'Portal B',
                 },
             ]
         );
