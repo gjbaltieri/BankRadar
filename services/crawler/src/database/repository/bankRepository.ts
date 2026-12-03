@@ -17,3 +17,31 @@ export async function createArticle(
     return result.rows[0] ?? null;
 }
 
+export async function markArticleProcessed(
+    articleId: number,
+    bodyUnavailable: boolean
+) {
+    const result = await db.query(
+        `UPDATE bankradar.articles
+         SET
+            body_unavailable = $1,
+            body_read_at = CURRENT_TIMESTAMP
+         WHERE id = $2
+         RETURNING id, body_unavailable, body_read_at`,
+        [bodyUnavailable, articleId]
+    );
+
+    return result.rows[0] ?? null;
+}
+
+export async function incrementReadAttempts(articleId: number) {
+    const result = await db.query(
+        `UPDATE bankradar.articles
+         SET read_attempts = read_attempts + 1
+         WHERE id = $1
+         RETURNING id, read_attempts`,
+        [articleId]
+    );
+
+    return result.rows[0] ?? null;
+}

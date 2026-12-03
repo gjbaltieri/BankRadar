@@ -1,7 +1,7 @@
 import { describe, it, mock, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../connection/db';
-import { createArticle } from './bankRepository';
+import { createArticle, markArticleProcessed, incrementReadAttempts } from './bankRepository';
 
 describe('bankRepository - createArticle', () => {
     afterEach(() => {
@@ -94,6 +94,134 @@ describe('bankRepository - createArticle', () => {
                     'https://exemplo.com/',
                     new Date('2026-11-28T17:00:00.000Z')
                 ),
+            { message: 'connection refused' }
+        );
+    });
+});
+
+describe('bankRepository - markArticleProcessed', () => {
+    afterEach(() => {
+        mock.restoreAll();
+    });
+
+    it('RN-43: deve atualizar body_unavailable e body_read_at com parâmetros seguros e retornar o registro atualizado', async () => {
+        // Arrange
+        const expectedRow = {
+            id: 1,
+            body_unavailable: true,
+            body_read_at: new Date('2026-12-02T20:00:00.000Z'),
+        };
+        const queryMock = mock.method(db, 'query', async () => ({
+            rows: [expectedRow],
+        }));
+
+        // Act
+        const result = await markArticleProcessed(1, true);
+
+        // Assert
+        assert.equal(queryMock.mock.callCount(), 1);
+        const [sql, params] = queryMock.mock.calls[0]?.arguments as unknown as [string, unknown[]];
+        assert.match(sql, /UPDATE\s+bankradar\.articles\b/i);
+        assert.match(sql, /body_unavailable\s*=\s*\$1/i);
+        assert.match(sql, /body_read_at\s*=\s*CURRENT_TIMESTAMP/i);
+        assert.match(sql, /WHERE\s+id\s*=\s*\$2/i);
+        assert.deepEqual(params, [true, 1]);
+        assert.deepEqual(result, expectedRow);
+    });
+
+    it('deve marcar artigo com corpo lido normalmente quando bodyUnavailable for false', async () => {
+        // Arrange
+        const expectedRow = {
+            id: 2,
+            body_unavailable: false,
+            body_read_at: new Date('2026-12-02T20:05:00.000Z'),
+        };
+        const queryMock = mock.method(db, 'query', async () => ({
+            rows: [expectedRow],
+        }));
+
+        // Act
+        const result = await markArticleProcessed(2, false);
+
+        // Assert
+        const [, params] = queryMock.mock.calls[0]?.arguments as unknown as [string, unknown[]];
+        assert.deepEqual(params, [false, 2]);
+        assert.deepEqual(result, expectedRow);
+    });
+
+    it('deve retornar null quando o artigo não existir', async () => {
+        // Arrange
+        mock.method(db, 'query', async () => ({ rows: [] }));
+
+        // Act
+        const result = await markArticleProcessed(999, true);
+
+        // Assert
+        assert.equal(result, null);
+    });
+
+    it('deve propagar erro quando o banco de dados falhar', async () => {
+        // Arrange
+        mock.method(db, 'query', async () => {
+            throw new Error('connection refused');
+        });
+
+        // Act & Assert
+        await assert.rejects(
+            () => markArticleProcessed(1, false),
+            { message: 'connection refused' }
+        );
+    });
+});
+
+describe('bankRepository - incrementReadAttempts', () => {
+    afterEach(() => {
+        mock.restoreAll();
+    });
+
+    it('RN-46: deve incrementar read_attempts em 1 com parâmetro seguro e retornar o registro atualizado', async () => {
+        // Arrange
+        const expectedRow = {
+            id: 1,
+            read_attempts: 2,
+        };
+        const queryMock = mock.method(db, 'query', async () => ({
+            rows: [expectedRow],
+        }));
+
+        // Act
+        const result = await incrementReadAttempts(1);
+
+        // Assert
+        assert.equal(queryMock.mock.callCount(), 1);
+        const [sql, params] = queryMock.mock.calls[0]?.arguments as unknown as [string, unknown[]];
+        assert.match(sql, /UPDATE\s+bankradar\.articles\b/i);
+        assert.match(sql, /read_attempts\s*=\s*read_attempts\s*\+\s*1/i);
+        assert.match(sql, /WHERE\s+id\s*=\s*\$1/i);
+        assert.deepEqual(params, [1]);
+        assert.deepEqual(result, expectedRow);
+    });
+
+    it('deve retornar null quando o artigo não existir', async () => {
+        // Arrange
+        mock.method(db, 'query', async () => ({ rows: [] }));
+
+        // Act
+        const result = await incrementReadAttempts(999);
+
+        // Assert
+        assert.equal(result, null);
+    });
+
+    it('deve propagar erro quando o banco de dados falhar', async () => {
+        // Arrange
+        mock.method(db, 'query', async () => {
+            throw new Error('connection refused');
+        });
+
+        // Act & Assert
+        await assert.rejects(
+            () => incrementReadAttempts(1),
             { message: 'connection refused' }
         );
     });
