@@ -2,15 +2,14 @@
 import 'dotenv/config'
 import { sites } from './config/sites'
 import { collectArticles } from './collect-articles'
-import { createArticle, incrementReadAttempts, markArticleProcessed } from './database/repository/bankRepository'
+import { createArticle } from './database/repository/bankRepository'
 import { db } from './database/connection/db'
-import { fetchArticleBody } from './fetch-article-body'
-import { analyzeArticleMentions } from './detectors/analyze-article-mentions'
-import { saveMention } from './database/repository/saveMention'
+import { processArticle } from './processArticles';
 
 async function main() {
     try {
         const articles = await collectArticles(sites)
+        console.log(`Artigos aprovados na triagem: ${articles.length}`)
 
         for (const article of articles) {
             try {
@@ -22,23 +21,13 @@ async function main() {
 
                 if (!site) continue
 
-                try {
-                    const body = await fetchArticleBody(article.url, site.bodySelectors)
-                    const mentions = analyzeArticleMentions(article.title, body)
+                await processArticle(article.url, article.title, site.bodySelectors, saved.id)
 
-                    for (const mention of mentions) {
-                        await saveMention(saved.id, mention.bank, mention.level, mention.bodyOccurrences)
-                    }
-
-                    await markArticleProcessed(saved.id, body === null)
-                } catch (error) {
-                    console.error("Erro ao processar a matéria:", error)
-                    await incrementReadAttempts(saved.id)
-                }
             } catch (error) {
                 console.error("Erro ao processar a requisição:", error)
             }
         }
+
     } catch (error) {
         console.error("Erro ao coletar as matérias:", error)
     } finally {

@@ -4,7 +4,7 @@ import { extractArticleBody } from "./parsers/extract-article-body";
 
 export async function fetchArticleBody(url: string,
     bodySelectors: string[],
-    delayMs = Number(process.env.REQUEST_DELAY_MS ?? 2000))
+    delayMs: number = Number(process.env.REQUEST_DELAY_MS ?? 2000))
     : Promise<string | null> {
 
     if (delayMs > 0) await sleep(delayMs);
