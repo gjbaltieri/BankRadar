@@ -2,12 +2,20 @@
 import 'dotenv/config'
 import { sites } from './config/sites'
 import { collectArticles } from './collect-articles'
-import { createArticle } from './database/repository/bankRepository'
+import { createArticle, findPendingArticles } from './database/repository/bankRepository'
 import { db } from './database/connection/db'
 import { processArticle } from './processArticles';
 
 async function main() {
     try {
+        const pendingArticles = await findPendingArticles()
+        console.log(`Artigos pendentes para retentar: ${pendingArticles.length}`);
+        for (const pending of pendingArticles) {
+            const site = sites.find(s => s.title === pending.source)
+            if (!site) continue
+            await processArticle(pending.url, pending.title, site.bodySelectors, pending.id)
+        }
+
         const articles = await collectArticles(sites)
         console.log(`Artigos aprovados na triagem: ${articles.length}`)
 

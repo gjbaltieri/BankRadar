@@ -45,3 +45,14 @@ export async function incrementReadAttempts(articleId: number) {
 
     return result.rows[0] ?? null;
 }
+
+export async function findPendingArticles(maxAttempts = Number(process.env.MAX_READ_ATTEMPTS ?? 3)) {
+    const result = await db.query(
+        `SELECT id, title, url, source FROM bankradar.articles
+         WHERE body_read_at IS NULL AND read_attempts < $1
+         ORDER BY collected_at ASC`,
+        [maxAttempts]
+    );
+
+    return result.rows;
+}

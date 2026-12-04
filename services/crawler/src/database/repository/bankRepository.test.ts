@@ -1,7 +1,7 @@
 import { describe, it, mock, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../connection/db';
-import { createArticle, markArticleProcessed, incrementReadAttempts } from './bankRepository';
+import { createArticle, markArticleProcessed, incrementReadAttempts, findPendingArticles } from './bankRepository';
 
 describe('bankRepository - createArticle', () => {
     afterEach(() => {
@@ -222,6 +222,75 @@ describe('bankRepository - incrementReadAttempts', () => {
         // Act & Assert
         await assert.rejects(
             () => incrementReadAttempts(1),
+            { message: 'connection refused' }
+        );
+    });
+});
+
+describe('bankRepository - findPendingArticles', () => {
+    afterEach(() => {
+        mock.restoreAll();
+    });
+
+    it('RN-46: deve buscar artigos pendentes com WHERE body_read_at IS NULL AND read_attempts < $1 usando limite padrão 3', async () => {
+        // Arrange
+        const previousMaxAttempts = process.env.MAX_READ_ATTEMPTS;
+        delete process.env.MAX_READ_ATTEMPTS;
+
+        const expectedRows = [
+            {
+                id: 10,
+                title: 'Itaú divulga resultado trimestral',
+                url: 'https://www.infomoney.com.br/mercados/itau',
+                source: 'InfoMoney',
+            },
+        ];
+        const queryMock = mock.method(db, 'query', async () => ({
+            rows: expectedRows,
+        }));
+
+        try {
+            // Act
+            const result = await findPendingArticles();
+
+            // Assert
+            assert.equal(queryMock.mock.callCount(), 1);
+            const [sql, params] = queryMock.mock.calls[0]?.arguments as unknown as [string, unknown[]];
+            assert.match(sql, /SELECT\s+id,\s*title,\s*url,\s*source\s+FROM\s+bankradar\.articles\b/i);
+            assert.match(sql, /WHERE\s+body_read_at\s+IS\s+NULL\s+AND\s+read_attempts\s*<\s*\$1/i);
+            assert.match(sql, /ORDER\s+BY\s+collected_at\s+ASC/i);
+            assert.deepEqual(params, [3]);
+            assert.deepEqual(result, expectedRows);
+        } finally {
+            if (previousMaxAttempts !== undefined) {
+                process.env.MAX_READ_ATTEMPTS = previousMaxAttempts;
+            }
+        }
+    });
+
+    it('RN-46: deve repassar maxAttempts informado no parâmetro $1', async () => {
+        // Arrange
+        const queryMock = mock.method(db, 'query', async () => ({ rows: [] }));
+
+        // Act
+        const result = await findPendingArticles(5);
+
+        // Assert
+        const [sql, params] = queryMock.mock.calls[0]?.arguments as unknown as [string, unknown[]];
+        assert.match(sql, /WHERE\s+body_read_at\s+IS\s+NULL\s+AND\s+read_attempts\s*<\s*\$1/i);
+        assert.deepEqual(params, [5]);
+        assert.deepEqual(result, []);
+    });
+
+    it('deve propagar erro quando o banco de dados falhar', async () => {
+        // Arrange
+        mock.method(db, 'query', async () => {
+            throw new Error('connection refused');
+        });
+
+        // Act & Assert
+        await assert.rejects(
+            () => findPendingArticles(),
             { message: 'connection refused' }
         );
     });
