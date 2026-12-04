@@ -35,7 +35,7 @@
 
 ## Coleta
 
-- **RN-06** Roda uma coleta por dia, agendada com cron, no fuso `America/Sao_Paulo`.
+- **RN-06** Executa três coletas por dia, às 11h, 15h e 19h, agendadas com cron no fuso `America/Sao_Paulo`.
 - **RN-07** O coletor respeita o `robots.txt` e os termos de uso de cada fonte. Fonte que proíbe a coleta é desativada, e a verificação fica registrada no README.
 - **RN-08** Há um intervalo mínimo entre requisições ao mesmo site (padrão: 2 segundos), tanto nas páginas de seção quanto nas matérias, e um User-Agent identificado, com contato.
 - **RN-09** A falha em uma fonte, seção ou matéria é registrada e não interrompe as demais.

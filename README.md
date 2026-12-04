@@ -57,7 +57,7 @@ REQUEST_DELAY_MS=2000
 |---|---|---|---|
 | `DATABASE_URL` | — | Ativa | Conexão com o PostgreSQL |
 | `REQUEST_DELAY_MS` | `2000` | Ativa | Intervalo entre requisições ao mesmo site (ms) |
-| `COLLECT_CRON` | `0 7 * * *` | Planejada | Horário da coleta diária (`America/Sao_Paulo`) |
+| `COLLECT_CRON` | `0 11,15,19 * * *` | Ativa | Horários das três coletas diárias (`America/Sao_Paulo`) |
 | `MAX_AGE_DAYS` | `30` | Planejada | Idade máxima dos artigos, quando a data é conhecida |
 | `MAX_READ_ATTEMPTS` | `3` | Planejada | Limite de tentativas de leitura de uma matéria |
 
@@ -141,7 +141,7 @@ Definido em [`services/crawler/src/schema.sql`](services/crawler/src/schema.sql)
 
 ## ✅ Status
 
-**Já implementado e testado (coletor — 70 testes em 14 suítes):**
+**Já implementado e testado (coletor — 78 testes em 16 suítes):**
 - [x] Coleta de várias fontes e seções, com seletores próprios por site (`RN-03`, `RN-05`)
 - [x] `User-Agent` identificado e intervalo mínimo entre requisições ao mesmo site (`RN-08`)
 - [x] Falha em uma fonte ou requisição não interrompe as demais (`RN-09`)
@@ -152,11 +152,11 @@ Definido em [`services/crawler/src/schema.sql`](services/crawler/src/schema.sql)
 - [x] Detecção de bancos (acentos, palavra inteira, filtro de termos ambíguos), destaque vs. citação e contagem de ocorrências sem salvar texto (`RN-01`, `RN-02`, `RN-10`, `RN-13` a `RN-18`, `RN-44`, `RN-45`)
 - [x] Persistência no PostgreSQL (`bankradar.articles` e `bankradar.mentions`)
 - [x] Incremento de `read_attempts` em falha de leitura (`RN-46`, parcial)
+- [x] Três coletas diárias agendadas às 11h, 15h e 19h em `America/Sao_Paulo` (`RN-06`)
 
 **Planejado / pendente:**
 - [ ] Reprocessamento de artigos pendentes até 3 tentativas na coleta seguinte (`RN-46`)
 - [ ] Pausar fonte em caso de bloqueio (`403`, `429` ou captcha) (`RN-12`)
-- [ ] Agendamento diário com cron em `America/Sao_Paulo` (`RN-06`)
 - [ ] Extração de data de publicação e filtro de artigos > 30 dias (`RN-11`, `RN-21`)
 - [ ] Verificação de `robots.txt` e termos registrada (`RN-07`)
 - [ ] Tabela `coletas` para log de execuções por fonte

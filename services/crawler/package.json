@@ -9,12 +9,14 @@
   "scripts": {
     "test": "tsx --test",
     "test:short": "tsx --test --test-reporter=./scripts/compact-reporter.mjs",
-    "crawler": "npx tsx src/index.ts"
+    "crawler": "npx tsx src/index.ts",
+    "scheduler": "tsx src/start-scheduler.ts"
   },
   "dependencies": {
     "axios": "^1.21.1",
     "cheerio": "^1.2.0",
     "dotenv": "^18.0.10",
+    "node-cron": "^4.6.0",
     "pg": "^8.23.1",
     "tsc": "^2.0.4"
   },
