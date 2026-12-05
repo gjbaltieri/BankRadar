@@ -3,6 +3,7 @@ import pytest
 
 from metrics import (
     ALL_BANKS,
+    build_report_summary,
     calculate_highlights_ranking,
     calculate_ranking,
     calculate_source_matrix,
@@ -347,3 +348,130 @@ def test_source_matrix_empty_dataframe_returns_empty_dataframe():
     # Assert
     assert res_with_cols.empty
     assert res_no_cols.empty
+
+
+def test_rn33_rn34_report_summary_empty_dataframe():
+    # Arrange
+    empty_with_cols = pd.DataFrame(columns=["article_id", "source", "collected_at"])
+    empty_no_cols = pd.DataFrame()
+
+    # Act
+    res_with_cols = build_report_summary(empty_with_cols)
+    res_no_cols = build_report_summary(empty_no_cols)
+
+    # Assert
+    expected = {
+        "period_start": None,
+        "period_end": None,
+        "days_collected": 0,
+        "insufficient_data": True,
+        "active_sources": 0,
+        "articles_analyzed": 0,
+    }
+    assert res_with_cols == expected
+    assert res_no_cols == expected
+
+
+def test_rn33_rn34_report_summary_same_day_returns_days_collected_1_and_insufficient_data():
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"article_id": 1, "source": "InfoMoney", "collected_at": pd.Timestamp("2026-12-01 08:00:00")},
+            {"article_id": 2, "source": "InfoMoney", "collected_at": pd.Timestamp("2026-12-01 19:30:00")},
+        ]
+    )
+
+    # Act
+    summary = build_report_summary(df)
+
+    # Assert
+    assert summary["days_collected"] == 1
+    assert summary["insufficient_data"] is True
+    assert summary["period_start"] == pd.Timestamp("2026-12-01 08:00:00")
+    assert summary["period_end"] == pd.Timestamp("2026-12-01 19:30:00")
+
+
+def test_rn34_report_summary_period_with_14_or_more_days_sets_insufficient_data_false():
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"article_id": 1, "source": "InfoMoney", "collected_at": pd.Timestamp("2026-11-10 09:00:00")},
+            {"article_id": 2, "source": "Valor Econômico", "collected_at": pd.Timestamp("2026-11-29 18:00:00")},
+        ]
+    )
+
+    # Act
+    summary = build_report_summary(df)
+
+    # Assert
+    assert summary["days_collected"] == 20
+    assert summary["insufficient_data"] is False
+
+
+def test_rn34_report_summary_exact_14_day_boundary_sets_insufficient_data_false_and_13_true():
+    # Arrange
+    df_14_days = pd.DataFrame(
+        [
+            {"article_id": 1, "source": "InfoMoney", "collected_at": pd.Timestamp("2026-12-01 23:00:00")},
+            {"article_id": 2, "source": "InfoMoney", "collected_at": pd.Timestamp("2026-12-14 01:00:00")},
+        ]
+    )
+    df_13_days = pd.DataFrame(
+        [
+            {"article_id": 1, "source": "InfoMoney", "collected_at": pd.Timestamp("2026-12-01 08:00:00")},
+            {"article_id": 2, "source": "InfoMoney", "collected_at": pd.Timestamp("2026-12-13 22:00:00")},
+        ]
+    )
+
+    # Act
+    summary_14 = build_report_summary(df_14_days)
+    summary_13 = build_report_summary(df_13_days)
+
+    # Assert
+    assert summary_14["days_collected"] == 14
+    assert summary_14["insufficient_data"] is False
+    assert summary_13["days_collected"] == 13
+    assert summary_13["insufficient_data"] is True
+
+
+def test_rn33_report_summary_counts_unique_sources_and_unique_articles():
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"article_id": 10, "source": "InfoMoney", "collected_at": pd.Timestamp("2026-12-01 10:00:00")},
+            {"article_id": 10, "source": "InfoMoney", "collected_at": pd.Timestamp("2026-12-01 10:00:00")},
+            {"article_id": 11, "source": "InfoMoney", "collected_at": pd.Timestamp("2026-12-02 10:00:00")},
+            {"article_id": 12, "source": "Valor Econômico", "collected_at": pd.Timestamp("2026-12-03 10:00:00")},
+            {"article_id": 12, "source": "Valor Econômico", "collected_at": pd.Timestamp("2026-12-03 10:00:00")},
+        ]
+    )
+
+    # Act
+    summary = build_report_summary(df)
+
+    # Assert
+    assert summary["active_sources"] == 2
+    assert type(summary["active_sources"]) is int
+    assert summary["articles_analyzed"] == 3
+    assert type(summary["articles_analyzed"]) is int
+
+
+def test_report_summary_converts_collected_at_strings_to_timestamps():
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"article_id": 1, "source": "InfoMoney", "collected_at": "2026-12-05T15:30:00"},
+            {"article_id": 2, "source": "InfoMoney", "collected_at": "2026-12-01T09:15:00"},
+            {"article_id": 3, "source": "Valor Econômico", "collected_at": "2026-12-03T12:00:00"},
+        ]
+    )
+
+    # Act
+    summary = build_report_summary(df)
+
+    # Assert
+    assert isinstance(summary["period_start"], pd.Timestamp)
+    assert isinstance(summary["period_end"], pd.Timestamp)
+    assert summary["period_start"] == pd.Timestamp("2026-12-01 09:15:00")
+    assert summary["period_end"] == pd.Timestamp("2026-12-05 15:30:00")
+    assert summary["days_collected"] == 5

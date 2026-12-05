@@ -92,3 +92,28 @@ def calculate_source_matrix(df: pd.DataFrame) -> pd.DataFrame:
 
     # Cruza bancos e fontes, contando quantas menções existem em cada combinação
     return pd.crosstab(df["bank"], df["source"])
+
+def build_report_summary(df) -> dict:
+
+    if df.empty: 
+        insufficient_data_summary = {
+            "period_start" : None,
+            "period_end": None,
+            "days_collected": 0,
+            "insufficient_data": True,
+            "active_sources": 0,
+            "articles_analyzed": 0
+            }
+        return insufficient_data_summary    
+    period_start  = pd.to_datetime(df["collected_at"].min())
+    period_end  = pd.to_datetime(df["collected_at"].max())
+    days_collected  = (period_end.normalize() - period_start.normalize()).days + 1
+
+    return {
+    "period_start": period_start,
+    "period_end": period_end,
+    "days_collected": days_collected,
+    "insufficient_data": days_collected < 14,
+    "active_sources": int(df["source"].nunique()),
+    "articles_analyzed": int(df["article_id"].nunique()),
+}
