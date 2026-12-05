@@ -1,0 +1,349 @@
+import pandas as pd
+import pytest
+
+from metrics import (
+    ALL_BANKS,
+    calculate_highlights_ranking,
+    calculate_ranking,
+    calculate_source_matrix,
+)
+
+
+def test_empty_dataframe_returns_all_banks_with_zero_mentions_and_zero_share():
+    # Arrange
+    df = pd.DataFrame(columns=["bank", "level", "body_occurrences"])
+
+    # Act
+    result = calculate_ranking(df)
+
+    # Assert
+    assert list(result.columns) == ["position", "bank", "mentions", "share_of_voice"]
+    assert len(result) == len(ALL_BANKS)
+    assert set(result["bank"]) == set(ALL_BANKS)
+    assert (result["mentions"] == 0).all()
+    assert (result["share_of_voice"] == 0.0).all()
+    assert (result["position"] == 1).all()
+    assert list(result["bank"]) == sorted(ALL_BANKS)
+
+
+def test_completely_empty_dataframe_without_columns_returns_zeroed_ranking():
+    # Arrange
+    df = pd.DataFrame()
+
+    # Act
+    result = calculate_ranking(df)
+
+    # Assert
+    assert len(result) == len(ALL_BANKS)
+    assert (result["mentions"] == 0).all()
+    assert (result["share_of_voice"] == 0.0).all()
+
+
+def test_counts_mentions_per_bank_including_destaque_and_citacao():
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"bank": "Itaú", "level": "destaque"},
+            {"bank": "Itaú", "level": "citacao"},
+            {"bank": "Itaú", "level": "citacao"},
+            {"bank": "Nubank", "level": "destaque"},
+            {"bank": "Nubank", "level": "citacao"},
+            {"bank": "Bradesco", "level": "citacao"},
+        ]
+    )
+
+    # Act
+    result = calculate_ranking(df)
+    mentions_by_bank = dict(zip(result["bank"], result["mentions"]))
+
+    # Assert
+    assert mentions_by_bank["Itaú"] == 3
+    assert mentions_by_bank["Nubank"] == 2
+    assert mentions_by_bank["Bradesco"] == 1
+    assert result.iloc[0]["bank"] == "Itaú"
+    assert result.iloc[1]["bank"] == "Nubank"
+    assert result.iloc[2]["bank"] == "Bradesco"
+
+
+def test_share_of_voice_sums_approximately_100_percent():
+    # Arrange
+    df = pd.DataFrame(
+        {
+            "bank": [
+                "Itaú",
+                "Nubank",
+                "Bradesco",
+            ]
+        }
+    )
+
+    # Act
+    result = calculate_ranking(df)
+
+    # Assert
+    assert result["share_of_voice"].sum() == pytest.approx(100.0, abs=0.5)
+    shares_by_bank = dict(zip(result["bank"], result["share_of_voice"]))
+    assert shares_by_bank["Itaú"] == 33.3
+    assert shares_by_bank["Nubank"] == 33.3
+    assert shares_by_bank["Bradesco"] == 33.3
+
+
+def test_share_of_voice_exact_percentages_and_sum():
+    # Arrange
+    df = pd.DataFrame(
+        {
+            "bank": [
+                "Nubank",
+                "Nubank",
+                "Itaú",
+                "Bradesco",
+            ]
+        }
+    )
+
+    # Act
+    result = calculate_ranking(df)
+    shares_by_bank = dict(zip(result["bank"], result["share_of_voice"]))
+
+    # Assert
+    assert result["share_of_voice"].sum() == pytest.approx(100.0, abs=0.1)
+    assert shares_by_bank["Nubank"] == 50.0
+    assert shares_by_bank["Itaú"] == 25.0
+    assert shares_by_bank["Bradesco"] == 25.0
+
+
+def test_tied_ranking_uses_positions_1_1_3_and_sorts_ties_alphabetically():
+    # Arrange
+    df = pd.DataFrame(
+        {
+            "bank": [
+                "Nubank",
+                "Nubank",
+                "Nubank",
+                "Bradesco",
+                "Bradesco",
+                "Bradesco",
+                "Itaú",
+            ]
+        }
+    )
+
+    # Act
+    result = calculate_ranking(df)
+
+    # Assert
+    top_three = result.iloc[:3]
+    assert list(top_three["bank"]) == ["Bradesco", "Nubank", "Itaú"]
+    assert list(top_three["mentions"]) == [3, 3, 1]
+    assert list(top_three["position"]) == [1, 1, 3]
+    assert result.iloc[3]["position"] == 4
+
+
+def test_banks_without_mentions_remain_in_result_with_zero():
+    # Arrange
+    df = pd.DataFrame({"bank": ["Itaú", "Itaú"]})
+
+    # Act
+    result = calculate_ranking(df)
+    zero_rows = result[result["bank"] != "Itaú"]
+
+    # Assert
+    assert len(result) == len(ALL_BANKS)
+    assert len(zero_rows) == len(ALL_BANKS) - 1
+    assert (zero_rows["mentions"] == 0).all()
+    assert (zero_rows["share_of_voice"] == 0.0).all()
+
+
+def test_unknown_banks_do_not_silently_affect_total_or_shares():
+    # Arrange
+    df = pd.DataFrame(
+        {
+            "bank": [
+                "Itaú",
+                "Nubank",
+                "Banco Desconhecido",
+                "Banco Desconhecido",
+                "Outro Banco Inexistente",
+            ]
+        }
+    )
+
+    # Act
+    result = calculate_ranking(df)
+    shares_by_bank = dict(zip(result["bank"], result["share_of_voice"]))
+
+    # Assert
+    assert "Banco Desconhecido" not in set(result["bank"])
+    assert "Outro Banco Inexistente" not in set(result["bank"])
+    assert result["mentions"].sum() == 2
+    assert shares_by_bank["Itaú"] == 50.0
+    assert shares_by_bank["Nubank"] == 50.0
+    assert result["share_of_voice"].sum() == pytest.approx(100.0, abs=0.1)
+
+
+def test_only_unknown_banks_returns_zero_total_without_division_by_zero():
+    # Arrange
+    df = pd.DataFrame({"bank": ["Banco Desconhecido", "Fintech Aleatória"]})
+
+    # Act
+    result = calculate_ranking(df)
+
+    # Assert
+    assert result["mentions"].sum() == 0
+    assert (result["share_of_voice"] == 0.0).all()
+    assert (result["position"] == 1).all()
+
+
+def test_supports_custom_all_banks_universe():
+    # Arrange
+    custom_banks = ["Nubank", "Itaú", "Santander"]
+    df = pd.DataFrame({"bank": ["Nubank", "Nubank", "Bradesco"]})
+
+    # Act
+    result = calculate_ranking(df, all_banks=custom_banks)
+
+    # Assert
+    assert list(result["bank"]) == ["Nubank", "Itaú", "Santander"]
+    assert list(result["mentions"]) == [2, 0, 0]
+    assert list(result["share_of_voice"]) == [100.0, 0.0, 0.0]
+    assert list(result["position"]) == [1, 2, 2]
+
+
+def test_ranking_is_reproducible_and_does_not_mutate_input_dataframe():
+    # Arrange
+    df = pd.DataFrame({"bank": ["Santander", "Itaú", "Santander"]})
+    original_copy = df.copy(deep=True)
+
+    # Act
+    first = calculate_ranking(df)
+    second = calculate_ranking(df)
+
+    # Assert
+    pd.testing.assert_frame_equal(first, second)
+    pd.testing.assert_frame_equal(df, original_copy)
+
+
+def test_all_banks_contains_14_unique_canonical_banks():
+    # Arrange / Act / Assert
+    assert len(ALL_BANKS) == 14
+    assert len(set(ALL_BANKS)) == 14
+
+
+def test_rn23_highlights_ranking_counts_only_destaque_and_recalculates_share_of_voice():
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"bank": "Itaú", "level": "destaque"},
+            {"bank": "Itaú", "level": "citacao"},
+            {"bank": "Itaú", "level": "citacao"},
+            {"bank": "Nubank", "level": "destaque"},
+            {"bank": "Nubank", "level": "destaque"},
+            {"bank": "Bradesco", "level": "citacao"},
+            {"bank": "Santander", "level": "destaque"},
+        ]
+    )
+
+    # Act
+    general = calculate_ranking(df)
+    highlights = calculate_highlights_ranking(df)
+    highlights_mentions = dict(zip(highlights["bank"], highlights["mentions"]))
+    highlights_shares = dict(zip(highlights["bank"], highlights["share_of_voice"]))
+
+    # Assert
+    assert general["mentions"].sum() == 7
+    assert highlights["mentions"].sum() == 4
+    assert highlights_mentions["Nubank"] == 2
+    assert highlights_mentions["Itaú"] == 1
+    assert highlights_mentions["Santander"] == 1
+    assert highlights_mentions["Bradesco"] == 0
+    assert highlights_shares["Nubank"] == 50.0
+    assert highlights_shares["Itaú"] == 25.0
+    assert highlights_shares["Santander"] == 25.0
+    assert highlights_shares["Bradesco"] == 0.0
+    assert highlights["share_of_voice"].sum() == pytest.approx(100.0, abs=0.1)
+
+
+def test_rn24_highlights_ranking_handles_ties_with_positions_1_1_3():
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"bank": "Nubank", "level": "destaque"},
+            {"bank": "Nubank", "level": "destaque"},
+            {"bank": "Bradesco", "level": "destaque"},
+            {"bank": "Bradesco", "level": "destaque"},
+            {"bank": "Itaú", "level": "destaque"},
+            {"bank": "Itaú", "level": "citacao"},
+        ]
+    )
+
+    # Act
+    result = calculate_highlights_ranking(df)
+    top_three = result.iloc[:3]
+
+    # Assert
+    assert list(top_three["bank"]) == ["Bradesco", "Nubank", "Itaú"]
+    assert list(top_three["mentions"]) == [2, 2, 1]
+    assert list(top_three["position"]) == [1, 1, 3]
+
+
+def test_highlights_ranking_empty_or_only_citacao_returns_zeroed_all_banks():
+    # Arrange
+    empty_df = pd.DataFrame(columns=["bank", "level"])
+    only_citacao_df = pd.DataFrame(
+        [
+            {"bank": "Itaú", "level": "citacao"},
+            {"bank": "Nubank", "level": "citacao"},
+        ]
+    )
+
+    # Act
+    from_empty = calculate_highlights_ranking(empty_df)
+    from_only_citacao = calculate_highlights_ranking(only_citacao_df)
+
+    # Assert
+    for result in (from_empty, from_only_citacao):
+        assert len(result) == len(ALL_BANKS)
+        assert (result["mentions"] == 0).all()
+        assert (result["share_of_voice"] == 0.0).all()
+        assert (result["position"] == 1).all()
+
+
+def test_rn28_source_matrix_cross_tabulates_mentions_by_bank_and_source():
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"bank": "Itaú", "source": "InfoMoney"},
+            {"bank": "Itaú", "source": "InfoMoney"},
+            {"bank": "Itaú", "source": "Valor Econômico"},
+            {"bank": "Nubank", "source": "InfoMoney"},
+            {"bank": "Bradesco", "source": "Valor Econômico"},
+        ]
+    )
+
+    # Act
+    matrix = calculate_source_matrix(df)
+
+    # Assert
+    assert list(matrix.index) == ["Bradesco", "Itaú", "Nubank"]
+    assert list(matrix.columns) == ["InfoMoney", "Valor Econômico"]
+    assert matrix.loc["Itaú", "InfoMoney"] == 2
+    assert matrix.loc["Itaú", "Valor Econômico"] == 1
+    assert matrix.loc["Nubank", "InfoMoney"] == 1
+    assert matrix.loc["Nubank", "Valor Econômico"] == 0
+    assert matrix.loc["Bradesco", "InfoMoney"] == 0
+    assert matrix.loc["Bradesco", "Valor Econômico"] == 1
+    assert matrix.values.sum() == len(df)
+
+
+def test_source_matrix_empty_dataframe_returns_empty_dataframe():
+    # Arrange
+    empty_with_cols = pd.DataFrame(columns=["bank", "source"])
+    empty_no_cols = pd.DataFrame()
+
+    # Act
+    res_with_cols = calculate_source_matrix(empty_with_cols)
+    res_no_cols = calculate_source_matrix(empty_no_cols)
+
+    # Assert
+    assert res_with_cols.empty
+    assert res_no_cols.empty
