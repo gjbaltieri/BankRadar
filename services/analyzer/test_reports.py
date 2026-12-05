@@ -1,11 +1,16 @@
+import matplotlib
+
+matplotlib.use("Agg")
+
 import pandas as pd
 
 from metrics import (
+    build_report_summary,
     calculate_highlights_ranking,
     calculate_ranking,
     calculate_source_matrix,
 )
-from reports import export_csvs
+from reports import export_csvs, save_share_of_voice_chart
 
 
 def test_export_csvs_creates_directory_and_exports_three_csv_files(tmp_path):
@@ -113,3 +118,63 @@ def test_rn31_export_csvs_overwrites_existing_files_reproducibly(tmp_path):
     assert loaded_ranking.iloc[0]["mentions"] == 1
     assert list(loaded_matrix.index) == ["Nubank"]
     assert list(loaded_matrix.columns) == ["Valor Econômico"]
+
+
+def test_save_share_of_voice_chart_generates_png_in_new_directory(tmp_path):
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"article_id": 1, "bank": "Itaú", "level": "destaque", "source": "InfoMoney", "collected_at": "2026-11-01 10:00:00"},
+            {"article_id": 2, "bank": "Itaú", "level": "citacao", "source": "Valor Econômico", "collected_at": "2026-11-10 10:00:00"},
+            {"article_id": 3, "bank": "Nubank", "level": "destaque", "source": "InfoMoney", "collected_at": "2026-11-15 10:00:00"},
+        ]
+    )
+    ranking = calculate_ranking(df)
+    summary = build_report_summary(df)
+    target_dir = tmp_path / "graficos" / "saida"
+
+    # Act
+    save_share_of_voice_chart(ranking, summary, output_dir=str(target_dir))
+
+    # Assert
+    chart_file = target_dir / "share_of_voice.png"
+    assert target_dir.is_dir()
+    assert chart_file.is_file()
+    assert chart_file.stat().st_size > 0
+    assert chart_file.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_rn34_save_share_of_voice_chart_generates_png_with_insufficient_data_period(tmp_path):
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"article_id": 1, "bank": "Bradesco", "level": "destaque", "source": "InfoMoney", "collected_at": "2026-12-01 09:00:00"},
+        ]
+    )
+    ranking = calculate_ranking(df)
+    summary = build_report_summary(df)
+    assert summary["insufficient_data"] is True
+
+    # Act
+    save_share_of_voice_chart(ranking, summary, output_dir=tmp_path)
+
+    # Assert
+    chart_file = tmp_path / "share_of_voice.png"
+    assert chart_file.is_file()
+    assert chart_file.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_save_share_of_voice_chart_returns_none_without_creating_file_when_zero_mentions(tmp_path):
+    # Arrange
+    empty_df = pd.DataFrame(columns=["article_id", "bank", "level", "source", "collected_at"])
+    ranking = calculate_ranking(empty_df)
+    summary = build_report_summary(empty_df)
+    target_dir = tmp_path / "sem_mencoes"
+
+    # Act
+    result = save_share_of_voice_chart(ranking, summary, output_dir=target_dir)
+
+    # Assert
+    assert result is None
+    assert not target_dir.exists()
+    assert not (target_dir / "share_of_voice.png").exists()
