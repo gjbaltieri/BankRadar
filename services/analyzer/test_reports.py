@@ -134,10 +134,11 @@ def test_save_share_of_voice_chart_generates_png_in_new_directory(tmp_path):
     target_dir = tmp_path / "graficos" / "saida"
 
     # Act
-    save_share_of_voice_chart(ranking, summary, output_dir=str(target_dir))
+    result = save_share_of_voice_chart(ranking, summary, output_dir=str(target_dir))
 
     # Assert
     chart_file = target_dir / "share_of_voice.png"
+    assert result == chart_file
     assert target_dir.is_dir()
     assert chart_file.is_file()
     assert chart_file.stat().st_size > 0
@@ -156,10 +157,40 @@ def test_rn34_save_share_of_voice_chart_generates_png_with_insufficient_data_per
     assert summary["insufficient_data"] is True
 
     # Act
-    save_share_of_voice_chart(ranking, summary, output_dir=tmp_path)
+    result = save_share_of_voice_chart(ranking, summary, output_dir=tmp_path)
 
     # Assert
     chart_file = tmp_path / "share_of_voice.png"
+    assert result == chart_file
+    assert chart_file.is_file()
+    assert chart_file.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_rn24_save_share_of_voice_chart_handles_tied_leaders_and_missing_dates(tmp_path):
+    # Arrange
+    df = pd.DataFrame(
+        [
+            {"article_id": 1, "bank": "Itaú", "level": "destaque", "source": "InfoMoney", "collected_at": "2026-11-01 10:00:00"},
+            {"article_id": 2, "bank": "Nubank", "level": "destaque", "source": "InfoMoney", "collected_at": "2026-11-15 10:00:00"},
+            {"article_id": 3, "bank": "Bradesco", "level": "citacao", "source": "Valor Econômico", "collected_at": "2026-11-20 10:00:00"},
+        ]
+    )
+    ranking = calculate_ranking(df)
+    summary = {
+        "period_start": None,
+        "period_end": None,
+        "days_collected": 20,
+        "insufficient_data": False,
+        "active_sources": 2,
+        "articles_analyzed": 3,
+    }
+
+    # Act
+    result = save_share_of_voice_chart(ranking, summary, output_dir=tmp_path)
+
+    # Assert
+    chart_file = tmp_path / "share_of_voice.png"
+    assert result == chart_file
     assert chart_file.is_file()
     assert chart_file.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
