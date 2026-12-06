@@ -116,3 +116,61 @@ def build_report_summary(df) -> dict:
     "active_sources": int(df["source"].nunique()),
     "articles_analyzed": int(df["article_id"].nunique()),
 }
+
+TZ = "America/Sao_Paulo"
+def _to_sao_paulo(value):
+    # Helper para garantir que tanto uma coluna (Series) quanto uma data única fiquem no fuso de Brasília
+    if isinstance(value, pd.Series):
+        dates = pd.to_datetime(value)
+        return dates.dt.tz_localize(TZ) if dates.dt.tz is None else dates.dt.tz_convert(TZ)
+
+    ts = pd.Timestamp(value)
+    return ts.tz_localize(TZ) if ts.tzinfo is None else ts.tz_convert(TZ)
+
+
+def calculate_weekly_variation(
+    df: pd.DataFrame,
+    all_banks: list[str] = ALL_BANKS,
+    reference_date=None,
+) -> dict:
+    # 1. Define as segundas-feiras da semana atual e da anterior
+    ref = pd.Timestamp.now(tz=TZ) if reference_date is None else _to_sao_paulo(reference_date)
+    current_start = ref.normalize() - pd.Timedelta(days=ref.weekday())
+    previous_start = current_start - pd.Timedelta(days=7)
+    next_start = current_start + pd.Timedelta(days=7)
+
+    # 2. Conta menções por banco nas duas janelas de 7 dias
+    if df.empty:
+        prev_counts = pd.Series(0, index=all_banks)
+        curr_counts = pd.Series(0, index=all_banks)
+    else:
+        dates = _to_sao_paulo(df["collected_at"])
+        prev_df = df[(dates >= previous_start) & (dates < current_start)]
+        curr_df = df[(dates >= current_start) & (dates < next_start)]
+        prev_counts = prev_df["bank"].value_counts().reindex(all_banks, fill_value=0)
+        curr_counts = curr_df["bank"].value_counts().reindex(all_banks, fill_value=0)
+
+    # 3. Calcula a variação banco a banco
+    rows = []
+    for bank in all_banks:
+        prev = int(prev_counts[bank])
+        curr = int(curr_counts[bank])
+        variation = "n/d" if prev < 5 else round((curr - prev) / prev * 100, 1)
+        rows.append({
+            "bank": bank,
+            "previous_week": prev,
+            "current_week": curr,
+            "variation_pct": variation,
+        })
+
+    table = pd.DataFrame(rows).sort_values(
+        by=["current_week", "bank"],
+        ascending=[False, True],
+    ).reset_index(drop=True)
+
+    return {
+        "current_week_start": current_start,
+        "previous_week_start": previous_start,
+        "is_partial": ref < next_start,
+        "table": table,
+    }

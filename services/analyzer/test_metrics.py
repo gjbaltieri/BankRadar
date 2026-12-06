@@ -7,6 +7,7 @@ from metrics import (
     calculate_highlights_ranking,
     calculate_ranking,
     calculate_source_matrix,
+    calculate_weekly_variation,
 )
 
 
@@ -475,3 +476,129 @@ def test_report_summary_converts_collected_at_strings_to_timestamps():
     assert summary["period_start"] == pd.Timestamp("2026-12-01 09:15:00")
     assert summary["period_end"] == pd.Timestamp("2026-12-05 15:30:00")
     assert summary["days_collected"] == 5
+
+
+def test_rn25_rn26_weekly_variation_empty_dataframe_returns_zeroed_table_with_nd():
+    # Arrange
+    empty_df = pd.DataFrame(columns=["bank", "collected_at"])
+
+    # Act
+    result = calculate_weekly_variation(empty_df, reference_date="2026-12-03 10:00:00")
+    table = result["table"]
+
+    # Assert
+    assert result["current_week_start"] == pd.Timestamp("2026-11-30 00:00:00", tz="America/Sao_Paulo")
+    assert result["previous_week_start"] == pd.Timestamp("2026-11-23 00:00:00", tz="America/Sao_Paulo")
+    assert result["is_partial"] is True
+    assert list(table.columns) == ["bank", "previous_week", "current_week", "variation_pct"]
+    assert len(table) == len(ALL_BANKS)
+    assert (table["previous_week"] == 0).all()
+    assert (table["current_week"] == 0).all()
+    assert (table["variation_pct"] == "n/d").all()
+
+
+def test_rn25_weekly_variation_calculates_growth_drop_and_nd_when_previous_below_5():
+    # Arrange
+    prev_dates = ["2026-11-24 10:00:00"]
+    curr_dates = ["2026-12-02 10:00:00"]
+    rows = (
+        [{"bank": "Itaú", "collected_at": prev_dates[0]}] * 5
+        + [{"bank": "Itaú", "collected_at": curr_dates[0]}] * 8
+        + [{"bank": "Nubank", "collected_at": prev_dates[0]}] * 10
+        + [{"bank": "Nubank", "collected_at": curr_dates[0]}] * 7
+        + [{"bank": "Bradesco", "collected_at": prev_dates[0]}] * 5
+        + [{"bank": "Bradesco", "collected_at": curr_dates[0]}] * 5
+        + [{"bank": "Santander", "collected_at": prev_dates[0]}] * 4
+        + [{"bank": "Santander", "collected_at": curr_dates[0]}] * 10
+        + [{"bank": "Banco Inter", "collected_at": curr_dates[0]}] * 3
+    )
+    df = pd.DataFrame(rows)
+
+    # Act
+    result = calculate_weekly_variation(df, reference_date="2026-12-03 12:00:00")
+    table = result["table"]
+    by_bank = table.set_index("bank")
+
+    # Assert
+    assert by_bank.loc["Itaú", "previous_week"] == 5
+    assert by_bank.loc["Itaú", "current_week"] == 8
+    assert by_bank.loc["Itaú", "variation_pct"] == 60.0
+
+    assert by_bank.loc["Nubank", "previous_week"] == 10
+    assert by_bank.loc["Nubank", "current_week"] == 7
+    assert by_bank.loc["Nubank", "variation_pct"] == -30.0
+
+    assert by_bank.loc["Bradesco", "variation_pct"] == 0.0
+    assert by_bank.loc["Santander", "previous_week"] == 4
+    assert by_bank.loc["Santander", "variation_pct"] == "n/d"
+    assert by_bank.loc["Banco Inter", "previous_week"] == 0
+    assert by_bank.loc["Banco Inter", "variation_pct"] == "n/d"
+
+    assert list(table["bank"][:4]) == ["Santander", "Itaú", "Nubank", "Bradesco"]
+
+
+def test_rn26_weekly_variation_uses_monday_to_sunday_in_sao_paulo_timezone():
+    # Arrange
+    df = pd.DataFrame(
+        [
+            # 2026-11-30 02:00 UTC == 2026-11-29 23:00-03:00 (domingo da semana anterior em SP)
+            {"bank": "Itaú", "collected_at": pd.Timestamp("2026-11-30 02:00:00", tz="UTC")},
+            # 2026-11-30 03:00 UTC == 2026-11-30 00:00-03:00 (segunda 00h da semana atual em SP)
+            {"bank": "Itaú", "collected_at": pd.Timestamp("2026-11-30 03:00:00", tz="UTC")},
+            # 2026-12-07 02:59 UTC == 2026-12-06 23:59-03:00 (domingo da semana atual em SP)
+            {"bank": "Itaú", "collected_at": pd.Timestamp("2026-12-07 02:59:59", tz="UTC")},
+            # Fora das duas janelas (semana mais antiga e semana seguinte)
+            {"bank": "Itaú", "collected_at": pd.Timestamp("2026-11-23 02:59:59", tz="UTC")},
+            {"bank": "Itaú", "collected_at": pd.Timestamp("2026-12-07 03:00:00", tz="UTC")},
+        ]
+    )
+
+    # Act
+    result = calculate_weekly_variation(df, reference_date="2026-12-06 20:00:00")
+    by_bank = result["table"].set_index("bank")
+
+    # Assert
+    assert result["current_week_start"] == pd.Timestamp("2026-11-30 00:00:00", tz="America/Sao_Paulo")
+    assert result["previous_week_start"] == pd.Timestamp("2026-11-23 00:00:00", tz="America/Sao_Paulo")
+    assert result["is_partial"] is True
+    assert by_bank.loc["Itaú", "previous_week"] == 1
+    assert by_bank.loc["Itaú", "current_week"] == 2
+    assert by_bank.loc["Itaú", "variation_pct"] == "n/d"
+
+
+def test_rn26_weekly_variation_uses_current_sao_paulo_week_when_reference_is_none():
+    # Arrange
+    empty_df = pd.DataFrame(columns=["bank", "collected_at"])
+
+    # Act
+    result = calculate_weekly_variation(empty_df)
+
+    # Assert
+    assert result["current_week_start"].weekday() == 0
+    assert str(result["current_week_start"].tz) == "America/Sao_Paulo"
+    assert result["current_week_start"] - result["previous_week_start"] == pd.Timedelta(days=7)
+    assert result["is_partial"] is True
+
+
+def test_rn25_weekly_variation_ignores_unknown_banks_and_supports_custom_universe():
+    # Arrange
+    df = pd.DataFrame(
+        [{"bank": "Banco Fictício", "collected_at": "2026-12-01 10:00:00"}] * 6
+        + [{"bank": "Nubank", "collected_at": "2026-11-25 10:00:00"}] * 5
+        + [{"bank": "Nubank", "collected_at": "2026-12-01 10:00:00"}] * 6
+    )
+
+    # Act
+    result = calculate_weekly_variation(
+        df,
+        all_banks=["Nubank", "Itaú"],
+        reference_date="2026-12-02 10:00:00",
+    )
+    table = result["table"]
+
+    # Assert
+    assert set(table["bank"]) == {"Nubank", "Itaú"}
+    assert "Banco Fictício" not in set(table["bank"])
+    by_bank = table.set_index("bank")
+    assert by_bank.loc["Nubank", "variation_pct"] == 20.0
+    assert by_bank.loc["Itaú", "variation_pct"] == "n/d"
