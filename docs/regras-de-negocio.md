@@ -27,7 +27,7 @@
 
 - **RN-01** O universo de bancos é fechado e definido em configuração. O padrão são os 14 bancos do código: Banco do Brasil, Bradesco, Itaú, Santander, Caixa Econômica Federal, BTG Pactual, Nubank, Banco Inter, C6 Bank, Banco Safra, Banco Pan, Banco BMG, Sicredi e Sicoob. Cada banco tem um nome canônico e uma lista de termos.
 - **RN-02** Termos ambíguos **sozinhos** não contam: "Inter", "Caixa", "BB" e "Nu". Só contam termos específicos, como "Banco Inter", "Caixa Econômica" e "Banco do Brasil".
-- **RN-03** O projeto começa com 2 fontes (InfoMoney e Valor Econômico), cada uma com várias seções, e pode crescer até 10. As fontes ficam em configuração. Quando uma fonte oferece RSS, o feed é preferido a raspar o HTML.
+- **RN-03** O projeto usa 10 fontes financeiras, cada uma com uma ou mais páginas de seção. As fontes ficam em configuração. Quando uma fonte oferece RSS, o feed é preferido a raspar o HTML.
 - **RN-04** Redes sociais (como Instagram) estão fora do escopo, porque as plataformas não permitem coleta livre.
 - **RN-05** Trocar bancos ou fontes exige apenas alterar a configuração, sem mudar a lógica.
 

@@ -13,7 +13,7 @@ Dois serviços independentes comunicando-se exclusivamente via PostgreSQL:
 ## 🧭 Como funciona
 
 ```text
-Páginas de seção (InfoMoney, Valor Econômico)
+Páginas de seção (10 fontes financeiras configuradas)
         │  extrai links e títulos (seletores de cada site)
         ▼
 Triagem pelo título ── não é do setor ──▶ descartado
