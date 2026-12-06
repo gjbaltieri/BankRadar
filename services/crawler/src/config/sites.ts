@@ -34,7 +34,7 @@ export const sites: Site[] = [
             'https://www.moneytimes.com.br/empresas/'
         ],
         selectors: ['h2 a', 'h3 a'],
-        bodySelectors: ['article p']
+        bodySelectors: ['.single_block_news_text > p']
     },
     {
         title: 'Suno Notícias',
@@ -51,7 +51,7 @@ export const sites: Site[] = [
         title: 'Exame',
         domain: 'https://exame.com',
         sources: [
-            'https://exame.com/invest/',
+            'https://exame.com/economia/',
             'https://exame.com/invest/mercados/ultimas-noticias/'
         ],
         selectors: ['h2 a', 'h3 a', 'a:has(h2)', 'a:has(h3)'],
@@ -69,7 +69,7 @@ export const sites: Site[] = [
             'https://finsidersbrasil.com.br/'
         ],
         selectors: ['h2 a', 'h3 a', 'a:has(h2)', 'a:has(h3)'],
-        bodySelectors: ['article p']
+        bodySelectors: ['.single-content .content p']
     },
     {
         title: 'Seu Dinheiro',
@@ -79,7 +79,7 @@ export const sites: Site[] = [
             'https://www.seudinheiro.com/empresas/'
         ],
         selectors: ['h2 a', 'h3 a', 'a:has(h2)', 'a:has(h3)'],
-        bodySelectors: ['article p']
+        bodySelectors: ['.npsd_single-main-content-notice p']
     },
     {
         title: 'InvestNews',
