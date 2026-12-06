@@ -1,10 +1,10 @@
 # 📊 BankRadar — Menções e Share of Voice no Setor Bancário
 
-Pipeline que coleta notícias de sites de finanças, descobre **quais bancos são citados** e calcula **quantas menções cada banco teve** e **qual a sua participação no total (share of voice)** no período coletado *(séries diárias e variação semanal em desenvolvimento)*.
+Pipeline que coleta notícias de **10 portais de finanças**, descobre **quais bancos são citados** e calcula — no acumulado, **por dia e por semana** — **quantas menções cada banco teve**, **sua participação no total (share of voice)**, **variação semanal** e **picos diários de cobertura**.
 
-Dois serviços independentes comunicando-se exclusivamente via PostgreSQL:
-- **Coletor (Node.js + TypeScript):** lê as páginas de notícias, faz a triagem pelo título, lê as matérias relevantes e grava apenas as menções encontradas (sem armazenar o texto da matéria).
-- **Analisador (Python + pandas):** lê os dados do banco, calcula métricas (ranking, share of voice, matriz banco × fonte) e gera relatórios em CSV e PNG.
+Dois serviços independentes comunicando-se exclusivamente via PostgreSQL (com suporte a execução via **Docker Compose**):
+- **Coletor (Node.js + TypeScript):** lê as páginas de seção das 10 fontes, faz a triagem pelo título, lê as matérias relevantes e grava apenas as menções encontradas (sem armazenar o texto da matéria).
+- **Analisador (Python + pandas):** lê os dados do banco, calcula métricas (ranking geral e de destaques, share of voice, matriz banco × fonte, série diária, variação semanal e detecção de picos) e gera relatórios em CSV e PNG.
 
 > 🚧 **Em desenvolvimento.** As regras de negócio detalhadas, glossário e casos de borda (`RN-01` a `RN-46`) estão documentados em [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md).
 
@@ -26,10 +26,80 @@ Baixa a matéria → detecta os bancos citados (título + corpo)
         │  grava só o resultado, nunca o texto da matéria
         ▼
    [ PostgreSQL ]  ◀── lê ──  [ Analisador — Python ]
-                               ranking, share of voice, gráficos
+                               ranking, share of voice,
+                               variação semanal, picos e gráficos
 ```
 
 **Exemplo:** o título *"Bancos sofrem instabilidade no Pix, entenda"* não cita nenhum banco, mas passa na triagem por falar do setor. A matéria é lida, e os bancos citados nela (por exemplo, Itaú e Nubank) viram **citações**; bancos no título viram **destaques**.
+
+### 📰 Fontes monitoradas (`RN-03`)
+
+Configuradas em [`services/crawler/src/config/sites.ts`](services/crawler/src/config/sites.ts) (**10 fontes ativas** e 25 páginas de seção):
+
+| Fonte | Seções monitoradas |
+|---|---|
+| **InfoMoney** | `mercados`, `economia`, `ultimas-noticias` |
+| **Valor Econômico** | `financas`, `empresas`, `ultimas-noticias` |
+| **Money Times** | `ultimas-noticias`, `empresas` |
+| **Suno Notícias** | `noticias`, `noticias/todos`, `noticias/economia` |
+| **Exame** | `economia`, `invest/mercados/ultimas-noticias` |
+| **Finsiders Brasil** | página principal (`/`) |
+| **Seu Dinheiro** | página principal (`/`), `empresas` |
+| **InvestNews** | `ultimas`, `financas`, `negocios`, `economia` |
+| **Bloomberg Línea** | página principal (`/`), `tags/mercados`, `negocios` |
+| **CNN Brasil** | `economia`, `money` |
+
+---
+
+## 🐳 Como rodar com Docker
+
+A orquestração em [`docker-compose.yml`](docker-compose.yml) usa **profiles** para separar o coletor contínuo do banco local opcional e do analisador sob demanda:
+
+- **Sem profile (`crawler`):** sobe o coletor em modo agendado (`npm run scheduler`, fuso `America/Sao_Paulo`), conectando-se por padrão a um **PostgreSQL externo** (ex.: **Neon**) definido em `DATABASE_URL`.
+- **Profile `local-db` (`db`):** sobe opcionalmente um container `postgres:16-alpine` local e aplica [`services/crawler/src/schema.sql`](services/crawler/src/schema.sql) automaticamente na primeira inicialização do volume.
+- **Profile `report` (`analyzer`):** constrói e executa o analisador sob demanda, gravando os CSVs e o gráfico PNG diretamente em `services/analyzer/output/` no host.
+
+### 1. Configurar o `.env` na raiz
+Copie o [`.env.example`](.env.example) da raiz para `.env` e defina a conexão com o banco:
+
+```bash
+cp .env.example .env
+```
+
+- **Usando banco externo (ex.: Neon):**
+  ```env
+  DATABASE_URL=postgresql://usuario:senha@ep-exemplo.us-east-2.aws.neon.tech/bankradar?sslmode=require
+  ```
+  *(Certifique-se de aplicar `services/crawler/src/schema.sql` no banco externo antes da primeira coleta.)*
+
+- **Usando o PostgreSQL do Docker (`--profile local-db`):**
+  ```env
+  POSTGRES_USER=bankradar
+  POSTGRES_PASSWORD=bankradar
+  POSTGRES_DB=bankradar
+  DATABASE_URL=postgresql://bankradar:bankradar@db:5432/bankradar
+  ```
+
+### 2. Build, execução e testes nos containers
+```bash
+# Build das imagens (incluindo o analyzer no profile report)
+docker compose --profile report build
+
+# Iniciar o coletor em background (com banco externo configurado no .env)
+docker compose up -d crawler
+
+# (Opcional) Iniciar banco PostgreSQL local + coletor
+docker compose --profile local-db up -d db crawler
+
+# Executar o analisador sob demanda (gera saídas em services/analyzer/output/)
+docker compose run --rm analyzer
+
+# Rodar os testes do coletor no container (78 testes)
+docker compose run --rm crawler npm test
+
+# Rodar os testes do analisador no container (48 testes)
+docker compose run --build --rm analyzer python -m pytest -v --tb=short
+```
 
 ---
 
@@ -46,7 +116,7 @@ npm install
 ```
 
 ### 2. Configurar variáveis de ambiente
-Crie um arquivo `services/crawler/.env`:
+Copie [`services/crawler/.env.example`](services/crawler/.env.example) para `services/crawler/.env`:
 
 ```env
 DATABASE_URL=postgresql://usuario:senha@localhost:5432/bankradar
@@ -115,7 +185,7 @@ pip install -r requirements.txt
 ```
 
 ### 2. Configurar variáveis de ambiente
-Crie um arquivo `services/analyzer/.env` com a conexão ao PostgreSQL:
+Copie [`services/analyzer/.env.example`](services/analyzer/.env.example) para `services/analyzer/.env` com a conexão ao PostgreSQL:
 
 ```env
 DATABASE_URL=postgresql://usuario:senha@localhost:5432/bankradar
@@ -138,15 +208,20 @@ pytest -v
 ```text
 BankRadar/
 ├── README.md
+├── .env.example                               # Exemplo de variáveis de ambiente na raiz (Docker Compose)
+├── docker-compose.yml                         # Orquestração Docker (crawler + profiles local-db e report)
 ├── docs/
-│   └── regras-de-negocio.md                 # Especificação completa (RN-01 a RN-46), glossário e casos de borda
+│   └── regras-de-negocio.md                   # Especificação completa (RN-01 a RN-46), glossário e casos de borda
 └── services/
     ├── crawler/
+    │   ├── Dockerfile                         # Imagem Node 22 Alpine (executa scheduler por padrão)
+    │   ├── .dockerignore
+    │   ├── .env.example                       # Exemplo de variáveis de ambiente do coletor
     │   ├── package.json
     │   ├── tsconfig.json
     │   ├── scripts/
     │   │   └── compact-reporter.mjs           # Reporter colorido dos testes
-    │   └── src/                               # Código-fonte e suítes *.test.ts
+    │   └── src/                               # Código-fonte e suítes *.test.ts (78 testes)
     │       ├── index.ts                       # Ponto de entrada para execução única
     │       ├── runCrawler.ts                  # Orquestração de retentativas, coleta e persistência
     │       ├── scheduler.ts                   # Configuração do agendamento cron (RN-06)
@@ -156,8 +231,8 @@ BankRadar/
     │       ├── processArticles.ts             # Pipeline de leitura, detecção e persistência
     │       ├── schema.sql                     # Schema PostgreSQL (bankradar.articles e mentions)
     │       ├── config/
-    │       │   ├── banks.ts                   # Bancos canônicos e termos de busca
-    │       │   └── sites.ts                   # Fontes, seções e seletores HTML
+    │       │   ├── banks.ts                   # 14 bancos canônicos e termos de busca
+    │       │   └── sites.ts                   # 10 fontes ativas, seções e seletores HTML
     │       ├── database/
     │       │   ├── connection/db.ts           # Pool de conexão pg
     │       │   └── repository/
@@ -175,13 +250,18 @@ BankRadar/
     │       │   └── normalize-text.ts          # Normalização (minúsculas, sem acentos, pontuação)
     │       └── interface/                     # Contratos TypeScript (Article.ts, Banks.ts, Site.ts)
     └── analyzer/
+        ├── Dockerfile                         # Imagem Python 3.12 Slim (executa main.py por padrão)
+        ├── .dockerignore
+        ├── .env.example                       # Exemplo de variáveis de ambiente do analisador
         ├── requirements.txt                   # Dependências Python
         ├── database.py                        # Consulta às tabelas de coleta no PostgreSQL (RN-29)
-        ├── metrics.py                         # Ranking, Share of Voice, matriz de fontes e resumo
+        ├── metrics.py                         # Ranking, Share of Voice, matriz, variação semanal e picos
         ├── reports.py                         # Exportação de CSVs e gráfico PNG de Share of Voice
         ├── main.py                            # Execução do relatório e geração de saídas
-        ├── test_metrics.py                    # Testes unitários das métricas (pytest)
-        └── test_reports.py                    # Testes de exportação de relatórios e gráfico (pytest)
+        ├── test_database.py                   # Testes de leitura do PostgreSQL (pytest)
+        ├── test_main.py                       # Testes do fluxo completo do relatório (pytest)
+        ├── test_metrics.py                    # Testes de métricas, variação semanal e picos (pytest)
+        └── test_reports.py                    # Testes de exportação de CSVs e gráfico PNG (pytest)
 ```
 
 ---
@@ -200,8 +280,10 @@ Definido em [`services/crawler/src/schema.sql`](services/crawler/src/schema.sql)
 
 ## ✅ Status
 
+**Total de testes automatizados no projeto: 126 testes** (`78` no coletor em Node.js + `48` no analisador em Python).
+
 **Já implementado e testado (coletor — 78 testes em 16 suítes):**
-- [x] Coleta de várias fontes e seções, com seletores próprios por site (`RN-03`, `RN-05`)
+- [x] Coleta de 10 fontes financeiras e 25 páginas de seção, com seletores próprios por site (`RN-03`, `RN-05`)
 - [x] `User-Agent` identificado e intervalo mínimo entre requisições ao mesmo site (`RN-08`)
 - [x] Falha em uma fonte ou requisição não interrompe as demais (`RN-09`)
 - [x] Descarte de URLs inválidas e de links não HTTP
@@ -213,21 +295,23 @@ Definido em [`services/crawler/src/schema.sql`](services/crawler/src/schema.sql)
 - [x] Reprocessamento de artigos pendentes até 3 tentativas na coleta seguinte (`RN-46`)
 - [x] Três coletas diárias agendadas às 11h, 15h e 19h em `America/Sao_Paulo` (`RN-06`)
 
-**Já implementado e testado (analisador — 38 testes em `pytest`):**
+**Já implementado e testado (analisador — 48 testes em `pytest`):**
 - [x] Consulta sem escrita nas tabelas de coleta no PostgreSQL (`RN-29`, `RN-30`)
 - [x] Ranking de menções e Share of Voice (geral e só destaques), com empates `1º, 1º, 3º` (`RN-23`, `RN-24`)
 - [x] Matriz de menções por banco × fonte (`RN-28`)
+- [x] Série diária com preenchimento de dias sem menção (`0`), variação semanal (`seg–dom` em `America/Sao_Paulo`, semana parcial e `n/d` com `< 5` menções) e detecção de picos acima de `média + 2σ` após 14 dias (`RN-22`, `RN-25`, `RN-26`, `RN-27`)
 - [x] Resumo com período, fontes e artigos com menções, sinalizando `< 14` dias (`insufficient_data` no terminal e aviso `"Dados insuficientes"` no PNG) (`RN-33`, `RN-34`)
-- [x] Exportação reprodutível em CSV (`RN-31`) e geração de gráfico PNG de Share of Voice coberta por testes
+- [x] Exportação reprodutível em CSV (`RN-31`) e geração de gráfico PNG de Share of Voice coberta por testes (`test_database.py`, `test_main.py`, `test_metrics.py`, `test_reports.py`)
+
+**Infraestrutura entregue:**
+- [x] Containerização com `Dockerfile` por serviço e orquestração via `docker-compose.yml` (suporte a banco externo como Neon, profile `local-db` e profile `report`)
 
 **Planejado / pendente:**
-- [ ] Série diária, variação semanal e detecção de picos (`RN-22`, `RN-25` a `RN-27`)
 - [ ] Pausar fonte em caso de bloqueio (`403`, `429` ou captcha) (`RN-12`)
 - [ ] Extração de data de publicação e filtro de artigos > 30 dias (`RN-11`, `RN-21`)
 - [ ] Verificação de `robots.txt` e termos registrada (`RN-07`)
 - [ ] Tabela `coletas` para log de execuções por fonte
 - [ ] Validação da detecção em 30 artigos reais (`RN-32`)
-- [ ] Docker e `docker-compose`
 
 > A especificação completa e as limitações conhecidas estão em [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md). Marque cada item apenas quando estiver implementado **e** coberto por teste.
 
@@ -251,7 +335,7 @@ Definido em [`services/crawler/src/schema.sql`](services/crawler/src/schema.sql)
 - **Coletor:** Node.js, TypeScript, `axios`, `cheerio`, `pg`, `node-cron`, `dotenv`, `tsx` e `node:test`
 - **Banco de dados:** PostgreSQL
 - **Analisador:** Python, `pandas`, `matplotlib`, `psycopg`, `python-dotenv` e `pytest`
-- **Infra (planejada):** Docker e `docker-compose`
+- **Infra:** Docker e `docker-compose`
 
 ---
 

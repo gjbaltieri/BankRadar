@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: bankradar-db
+    profiles:
+      - local-db
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bankradar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bankradar}
+      POSTGRES_DB: ${POSTGRES_DB:-bankradar}
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./services/crawler/src/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  crawler:
+    build: ./services/crawler
+    container_name: bankradar-crawler
+    restart: unless-stopped
+
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Defina DATABASE_URL no .env}
+      TZ: America/Sao_Paulo
+
+  analyzer:
+    build: ./services/analyzer
+    container_name: bankradar-analyzer
+
+    profiles:
+      - report
+
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Defina DATABASE_URL no .env}
+      TZ: America/Sao_Paulo
+
+    volumes:
+      - ./services/analyzer/output:/app/output
+
+volumes:
+  pgdata:
