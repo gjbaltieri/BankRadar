@@ -117,7 +117,7 @@ def save_share_of_voice_chart(ranking, summary, output_dir="output"):
     out.mkdir(parents=True, exist_ok=True)
     output_path = out / "share_of_voice.png"
 
-    fig.savefig(output_path, dpi=200, bbox_inches="tight", facecolor=fig.get_facecolor())
+    fig.savefig(output_path, dpi=150, bbox_inches="tight", facecolor=fig.get_facecolor())
     plt.close(fig)
 
     return output_path
