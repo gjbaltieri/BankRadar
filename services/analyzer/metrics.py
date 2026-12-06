@@ -119,10 +119,8 @@ def build_report_summary(df) -> dict:
 
 TZ = "America/Sao_Paulo"
 def _to_sao_paulo(value):
-    # Helper para garantir que tanto uma coluna (Series) quanto uma data única fiquem no fuso de Brasília
     if isinstance(value, pd.Series):
-        dates = pd.to_datetime(value)
-        return dates.dt.tz_localize(TZ) if dates.dt.tz is None else dates.dt.tz_convert(TZ)
+        return pd.Series([_to_sao_paulo(v) for v in value], index=value.index)
 
     ts = pd.Timestamp(value)
     return ts.tz_localize(TZ) if ts.tzinfo is None else ts.tz_convert(TZ)
@@ -174,3 +172,40 @@ def calculate_weekly_variation(
         "is_partial": ref < next_start,
         "table": table,
     }
+
+def detect_daily_peaks(df: pd.DataFrame, min_history_days: int = 14) -> pd.DataFrame:
+    if df.empty:
+        return pd.DataFrame(columns=["date", "mentions", "baseline_mean", "std", "threshold", "is_peak"])
+    results = []
+
+    daily_mentions = _to_sao_paulo(df["collected_at"]).dt.normalize().value_counts().sort_index()
+    all_days = pd.date_range(start=daily_mentions.index.min(),end=daily_mentions.index.max(),freq="D")
+    daily_mentions = daily_mentions.reindex(all_days, fill_value=0)
+    for i, (day, count) in enumerate(daily_mentions.items()):
+        if i < min_history_days:
+            results.append({
+                "date": day,
+                "mentions": int(count),
+                "baseline_mean": None,
+                "std": None,
+                "threshold": None,
+                "is_peak": False
+            })
+        else:
+            history = daily_mentions.iloc[:i]
+
+            mean = float(history.mean())
+            std = float(history.std(ddof=0))
+            threshold = mean + (2 * std)
+            is_peak = bool(count > threshold and count > 0)
+
+            results.append({
+                "date": day,
+                "mentions": int(count),
+                "baseline_mean": mean,
+                "std": std,
+                "threshold": threshold,
+                "is_peak": is_peak
+            })
+
+    return pd.DataFrame(results)

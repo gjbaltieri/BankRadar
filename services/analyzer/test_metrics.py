@@ -8,6 +8,7 @@ from metrics import (
     calculate_ranking,
     calculate_source_matrix,
     calculate_weekly_variation,
+    detect_daily_peaks,
 )
 
 
@@ -602,3 +603,130 @@ def test_rn25_weekly_variation_ignores_unknown_banks_and_supports_custom_univers
     by_bank = table.set_index("bank")
     assert by_bank.loc["Nubank", "variation_pct"] == 20.0
     assert by_bank.loc["Itaú", "variation_pct"] == "n/d"
+
+
+def test_rn27_detect_daily_peaks_empty_dataframe_returns_expected_columns():
+    # Arrange
+    empty_df = pd.DataFrame(columns=["bank", "collected_at"])
+
+    # Act
+    result = detect_daily_peaks(empty_df)
+
+    # Assert
+    assert result.empty
+    assert list(result.columns) == [
+        "date",
+        "mentions",
+        "baseline_mean",
+        "std",
+        "threshold",
+        "is_peak",
+    ]
+
+
+def test_rn27_detect_daily_peaks_never_marks_peak_with_less_than_14_prior_days():
+    # Arrange
+    rows = []
+    start = pd.Timestamp("2026-11-01 10:00:00")
+    for offset in range(14):
+        day = start + pd.Timedelta(days=offset)
+        count = 50 if offset == 13 else 1
+        rows.extend([{"collected_at": day}] * count)
+    df = pd.DataFrame(rows)
+
+    # Act
+    result = detect_daily_peaks(df)
+
+    # Assert
+    assert len(result) == 14
+    assert result["baseline_mean"].isna().all()
+    assert result["std"].isna().all()
+    assert result["threshold"].isna().all()
+    assert (result["is_peak"] == False).all()  # noqa: E712
+
+
+def test_rn27_detect_daily_peaks_detects_peak_above_mean_plus_2_std_and_ignores_equal():
+    # Arrange: 14 dias com média = 3.0 e desvio padrão (ddof=0) = 1.0 -> threshold = 5.0
+    start = pd.Timestamp("2026-11-01 10:00:00")
+    rows = []
+    for offset in range(14):
+        day = start + pd.Timedelta(days=offset)
+        count = 2 if offset < 7 else 4
+        rows.extend([{"collected_at": day}] * count)
+
+    day_15_equal = start + pd.Timedelta(days=14)
+    day_16_peak = start + pd.Timedelta(days=15)
+    rows.extend([{"collected_at": day_15_equal}] * 5)
+    rows.extend([{"collected_at": day_16_peak}] * 10)
+    df = pd.DataFrame(rows)
+
+    # Act
+    result = detect_daily_peaks(df)
+
+    # Assert
+    day_15_row = result.iloc[14]
+    assert day_15_row["mentions"] == 5
+    assert day_15_row["baseline_mean"] == pytest.approx(3.0)
+    assert day_15_row["std"] == pytest.approx(1.0)
+    assert day_15_row["threshold"] == pytest.approx(5.0)
+    assert bool(day_15_row["is_peak"]) is False
+
+    day_16_row = result.iloc[15]
+    assert day_16_row["mentions"] == 10
+    assert day_16_row["threshold"] < 10
+    assert bool(day_16_row["is_peak"]) is True
+
+
+def test_rn22_rn27_detect_daily_peaks_fills_missing_days_with_zero_in_daily_series():
+    # Arrange: dia 1 com 2 menções, 13 dias vazios (2..14), dia 15 com 0? não — dia 15 com 1 e dia 16 com 5
+    start = pd.Timestamp("2026-11-01 10:00:00")
+    df = pd.DataFrame(
+        [
+            {"collected_at": start},
+            {"collected_at": start},
+            {"collected_at": start + pd.Timedelta(days=14)},
+            {"collected_at": start + pd.Timedelta(days=15)},
+            {"collected_at": start + pd.Timedelta(days=15)},
+            {"collected_at": start + pd.Timedelta(days=15)},
+            {"collected_at": start + pd.Timedelta(days=15)},
+            {"collected_at": start + pd.Timedelta(days=15)},
+        ]
+    )
+
+    # Act
+    result = detect_daily_peaks(df)
+
+    # Assert
+    assert len(result) == 16
+    assert list(result["mentions"].iloc[1:14]) == [0] * 13
+    assert bool(result.iloc[14]["is_peak"]) is False  # 1 <= threshold (~1.23)
+    assert bool(result.iloc[15]["is_peak"]) is True
+
+
+def test_rn26_rn27_detect_daily_peaks_groups_days_using_sao_paulo_timezone():
+    # Arrange: 2026-11-01 02:00 UTC == 2026-10-31 23:00-03:00 (dia anterior em SP)
+    rows = [
+        {"collected_at": pd.Timestamp("2026-11-01 02:00:00", tz="UTC")},
+        {"collected_at": pd.Timestamp("2026-11-01 03:00:00", tz="UTC")},
+    ]
+    start = pd.Timestamp("2026-11-02 10:00:00", tz="UTC")
+    for offset in range(3):
+        rows.append({"collected_at": start + pd.Timedelta(days=offset)})
+    df = pd.DataFrame(rows)
+
+    # Act
+    result = detect_daily_peaks(df, min_history_days=3)
+
+    # Assert
+    expected_dates = [
+        pd.Timestamp("2026-10-31 00:00:00", tz="America/Sao_Paulo"),
+        pd.Timestamp("2026-11-01 00:00:00", tz="America/Sao_Paulo"),
+        pd.Timestamp("2026-11-02 00:00:00", tz="America/Sao_Paulo"),
+        pd.Timestamp("2026-11-03 00:00:00", tz="America/Sao_Paulo"),
+        pd.Timestamp("2026-11-04 00:00:00", tz="America/Sao_Paulo"),
+    ]
+    assert list(result["date"]) == expected_dates
+    assert list(result["mentions"]) == [1, 1, 1, 1, 1]
+    assert result.iloc[3]["baseline_mean"] == pytest.approx(1.0)
+    assert result.iloc[3]["std"] == pytest.approx(0.0)
+    assert bool(result.iloc[3]["is_peak"]) is False
