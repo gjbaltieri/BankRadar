@@ -42,13 +42,38 @@ describe('fetchArticleBody', () => {
             config?.headers?.['User-Agent'],
             'BankRadarBot/1.0 (+https://github.com/gjbaltieri/BankRadar)'
         );
-        assert.equal(
-            result,
-            'O Itaú anunciou crescimento no crédito. O Nubank também foi citado no relatório.'
-        );
+        assert.deepEqual(result, {
+            body: 'O Itaú anunciou crescimento no crédito. O Nubank também foi citado no relatório.',
+            publishedAt: null,
+        });
     });
 
-    it('RN-43: deve retornar null quando a página estiver com paywall ou sem o seletor esperado', async () => {
+    it('RN-21: deve extrair publishedAt junto com o corpo da matéria quando houver meta ou JSON-LD de publicação', async () => {
+        // Arrange
+        const url = 'https://www.infomoney.com.br/mercados/bradesco-data';
+        const html = `
+            <html>
+                <head>
+                    <meta property="article:published_time" content="2026-12-01T14:30:00Z" />
+                </head>
+                <body>
+                    <main>
+                        <article><p>Bradesco amplia crédito.</p></article>
+                    </main>
+                </body>
+            </html>
+        `;
+        mock.method(axios, 'get', async () => ({ data: html }));
+
+        // Act
+        const result = await fetchArticleBody(url, ['body > main > article > p'], 0);
+
+        // Assert
+        assert.equal(result.body, 'Bradesco amplia crédito.');
+        assert.equal(result.publishedAt?.toISOString(), '2026-12-01T14:30:00.000Z');
+    });
+
+    it('RN-43: deve retornar body null quando a página estiver com paywall ou sem o seletor esperado', async () => {
         // Arrange
         const url = 'https://valor.globo.com/financas/materia-assinantes';
         mock.method(axios, 'get', async () => ({
@@ -63,7 +88,7 @@ describe('fetchArticleBody', () => {
         );
 
         // Assert
-        assert.equal(result, null);
+        assert.deepEqual(result, { body: null, publishedAt: null });
     });
 
     it('RN-08: deve respeitar o intervalo mínimo configurado em delayMs antes da requisição', async () => {

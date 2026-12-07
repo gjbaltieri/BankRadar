@@ -104,19 +104,22 @@ describe('bankRepository - markArticleProcessed', () => {
         mock.restoreAll();
     });
 
-    it('RN-43: deve atualizar body_unavailable e body_read_at com parâmetros seguros e retornar o registro atualizado', async () => {
+    it('RN-21 / RN-43: deve atualizar body_unavailable, body_read_at, published_at e estimated_date=false quando publishedAt for informado', async () => {
         // Arrange
+        const publishedAt = new Date('2026-12-02T15:00:00.000Z');
         const expectedRow = {
             id: 1,
             body_unavailable: true,
             body_read_at: new Date('2026-12-02T20:00:00.000Z'),
+            published_at: publishedAt,
+            estimated_date: false,
         };
         const queryMock = mock.method(db, 'query', async () => ({
             rows: [expectedRow],
         }));
 
         // Act
-        const result = await markArticleProcessed(1, true);
+        const result = await markArticleProcessed(1, true, publishedAt);
 
         // Assert
         assert.equal(queryMock.mock.callCount(), 1);
@@ -124,28 +127,32 @@ describe('bankRepository - markArticleProcessed', () => {
         assert.match(sql, /UPDATE\s+bankradar\.articles\b/i);
         assert.match(sql, /body_unavailable\s*=\s*\$1/i);
         assert.match(sql, /body_read_at\s*=\s*CURRENT_TIMESTAMP/i);
+        assert.match(sql, /published_at\s*=\s*\$3/i);
+        assert.match(sql, /estimated_date\s*=\s*\$4/i);
         assert.match(sql, /WHERE\s+id\s*=\s*\$2/i);
-        assert.deepEqual(params, [true, 1]);
+        assert.deepEqual(params, [true, 1, publishedAt, false]);
         assert.deepEqual(result, expectedRow);
     });
 
-    it('deve marcar artigo com corpo lido normalmente quando bodyUnavailable for false', async () => {
+    it('RN-21: deve marcar estimated_date=true quando publishedAt for null', async () => {
         // Arrange
         const expectedRow = {
             id: 2,
             body_unavailable: false,
             body_read_at: new Date('2026-12-02T20:05:00.000Z'),
+            published_at: null,
+            estimated_date: true,
         };
         const queryMock = mock.method(db, 'query', async () => ({
             rows: [expectedRow],
         }));
 
         // Act
-        const result = await markArticleProcessed(2, false);
+        const result = await markArticleProcessed(2, false, null);
 
         // Assert
         const [, params] = queryMock.mock.calls[0]?.arguments as unknown as [string, unknown[]];
-        assert.deepEqual(params, [false, 2]);
+        assert.deepEqual(params, [false, 2, null, true]);
         assert.deepEqual(result, expectedRow);
     });
 
@@ -154,7 +161,7 @@ describe('bankRepository - markArticleProcessed', () => {
         mock.method(db, 'query', async () => ({ rows: [] }));
 
         // Act
-        const result = await markArticleProcessed(999, true);
+        const result = await markArticleProcessed(999, true, null);
 
         // Assert
         assert.equal(result, null);
@@ -168,7 +175,7 @@ describe('bankRepository - markArticleProcessed', () => {
 
         // Act & Assert
         await assert.rejects(
-            () => markArticleProcessed(1, false),
+            () => markArticleProcessed(1, false, null),
             { message: 'connection refused' }
         );
     });

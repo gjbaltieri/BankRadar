@@ -19,16 +19,20 @@ export async function createArticle(
 
 export async function markArticleProcessed(
     articleId: number,
-    bodyUnavailable: boolean
+    bodyUnavailable: boolean,
+    publishedAt: Date | null,
 ) {
     const result = await db.query(
         `UPDATE bankradar.articles
          SET
             body_unavailable = $1,
-            body_read_at = CURRENT_TIMESTAMP
+            body_read_at = CURRENT_TIMESTAMP,
+            published_at = $3,
+            estimated_date = $4
          WHERE id = $2
-         RETURNING id, body_unavailable, body_read_at`,
-        [bodyUnavailable, articleId]
+         RETURNING id, body_unavailable, body_read_at,
+                   published_at, estimated_date`,
+        [bodyUnavailable, articleId, publishedAt, publishedAt === null]
     );
 
     return result.rows[0] ?? null;

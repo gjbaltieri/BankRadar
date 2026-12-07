@@ -44,7 +44,7 @@ describe('processArticle', () => {
 
         assert.match(calls[2]![0], /UPDATE\s+bankradar\.articles\b/i);
         assert.match(calls[2]![0], /body_unavailable\s*=\s*\$1/i);
-        assert.deepEqual(calls[2]![1], [false, 1]);
+        assert.deepEqual(calls[2]![1], [false, 1, null, true]);
     });
 
     it('RN-43: deve salvar apenas destaques do título e marcar body_unavailable como true quando houver paywall', async () => {
@@ -72,7 +72,7 @@ describe('processArticle', () => {
 
         assert.match(calls[1]![0], /UPDATE\s+bankradar\.articles\b/i);
         assert.match(calls[1]![0], /body_unavailable\s*=\s*\$1/i);
-        assert.deepEqual(calls[1]![1], [true, 2]);
+        assert.deepEqual(calls[1]![1], [true, 2, null, true]);
     });
 
     it('RN-38 / RN-39: não deve chamar saveMention quando não houver menções, mas deve marcar o artigo como processado', async () => {
@@ -93,7 +93,69 @@ describe('processArticle', () => {
         const [sql, params] = queryMock.mock.calls[0]?.arguments as unknown as [string, unknown[]];
         assert.match(sql, /UPDATE\s+bankradar\.articles\b/i);
         assert.match(sql, /body_unavailable\s*=\s*\$1/i);
-        assert.deepEqual(params, [false, 3]);
+        assert.deepEqual(params, [false, 3, null, true]);
+    });
+
+    it('RN-21: deve salvar publishedAt e marcar estimated_date como false quando a página informar a data recente', async () => {
+        // Arrange
+        const recentDate = new Date(Date.now() - 2 * 86_400_000);
+        const html = `
+            <html>
+                <head>
+                    <meta property="article:published_time" content="${recentDate.toISOString()}" />
+                </head>
+                <body><article><p>Itaú amplia crédito.</p></article></body>
+            </html>
+        `;
+        mock.method(console, 'log', () => {});
+        mock.method(axios, 'get', async () => ({ data: html }));
+        const queryMock = mock.method(db, 'query', async () => ({ rows: [] }));
+
+        // Act
+        await processArticle('https://exemplo.com/recente', 'Itaú anuncia crédito', ['article p'], 5, 0);
+
+        // Assert
+        assert.equal(queryMock.mock.callCount(), 2);
+        const calls = queryMock.mock.calls.map(
+            (call) => call.arguments as unknown as [string, unknown[]]
+        );
+        assert.match(calls[0]![0], /INSERT\s+INTO\s+bankradar\.mentions\b/i);
+        assert.match(calls[1]![0], /UPDATE\s+bankradar\.articles\b/i);
+        assert.deepEqual(calls[1]![1], [false, 5, recentDate, false]);
+    });
+
+    it('RN-11: não deve salvar menções quando a data de publicação tiver mais de 30 dias, mas deve marcar como processado', async () => {
+        // Arrange
+        const previousMaxAge = process.env.MAX_AGE_DAYS;
+        delete process.env.MAX_AGE_DAYS;
+
+        const oldDate = new Date(Date.now() - 35 * 86_400_000);
+        const html = `
+            <html>
+                <head>
+                    <meta property="article:published_time" content="${oldDate.toISOString()}" />
+                </head>
+                <body><article><p>Nubank cresceu no ano passado.</p></article></body>
+            </html>
+        `;
+        mock.method(console, 'log', () => {});
+        mock.method(axios, 'get', async () => ({ data: html }));
+        const queryMock = mock.method(db, 'query', async () => ({ rows: [] }));
+
+        try {
+            // Act
+            await processArticle('https://exemplo.com/antigo', 'Nubank divulga balanço', ['article p'], 6, 0);
+
+            // Assert
+            assert.equal(queryMock.mock.callCount(), 1);
+            const [sql, params] = queryMock.mock.calls[0]?.arguments as unknown as [string, unknown[]];
+            assert.match(sql, /UPDATE\s+bankradar\.articles\b/i);
+            assert.deepEqual(params, [false, 6, oldDate, false]);
+        } finally {
+            if (previousMaxAge !== undefined) {
+                process.env.MAX_AGE_DAYS = previousMaxAge;
+            }
+        }
     });
 
     it('RN-46: deve incrementar read_attempts sem quebrar quando axios.get falhar', async () => {
