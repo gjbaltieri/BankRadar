@@ -16,7 +16,7 @@ def load_mentions() -> pd.DataFrame:
             a.title,
             a.url,
             a.source,
-            a.collected_at,
+            COALESCE(a.published_at, a.collected_at) AS collected_at,
             a.published_at,
             m.bank,
             m.level,
