@@ -29,91 +29,150 @@ from metrics import (  # noqa: E402
 
 
 TZ = "America/Sao_Paulo"
-COLOR_TEXT = "#0F172A"
-COLOR_MUTED = "#64748B"
-COLOR_CANVAS = "#F8FAFC"
-COLOR_SURFACE = "#FFFFFF"
-COLOR_BORDER = "#E2E8F0"
-COLOR_PRIMARY = "#2563EB"
-COLOR_LEADER = "#059669"
-COLOR_NEGATIVE = "#DC2626"
-COLOR_PEAK = "#D97706"
-COLOR_THRESHOLD = COLOR_MUTED
 FONT_FAMILY = 'Inter, "Segoe UI", Arial, sans-serif'
-HEAT_SCALE = ["#EFF6FF", "#BFDBFE", "#60A5FA", COLOR_PRIMARY, "#1E40AF"]
+
+LIGHT_PALETTE = {
+    "mode": "light", "canvas": "#F8FAFC", "surface": "#FFFFFF", "border": "#E2E8F0",
+    "text": "#0F172A", "muted": "#64748B", "primary": "#2563EB", "leader": "#059669",
+    "negative": "#DC2626", "peak": "#D97706", "threshold": "#64748B",
+    "sidebar_bg": "#0F172A", "sidebar_border": "#334155", "sidebar_text": "#F8FAFC",
+    "sidebar_muted": "#CBD5E1", "sidebar_btn_bg": "#1E293B", "sidebar_btn_hover": "#334155",
+    "sidebar_btn_border": "#475569", "sidebar_tag_bg": "#1E3A5F",
+    "warn_bg": "#FFFBEB", "warn_text": "#78350F", "info_bg": "#EFF6FF", "info_text": "#1E3A5F",
+    "heat_scale": ["#EFF6FF", "#BFDBFE", "#60A5FA", "#2563EB", "#1E40AF"],
+    "template": "plotly_white", "hover_bg": "#0F172A", "hover_text": "#FFFFFF",
+}
+
+DARK_PALETTE = {
+    "mode": "dark", "canvas": "#0B1220", "surface": "#141F31", "border": "#35455C",
+    "text": "#F1F5F9", "muted": "#AFBDD0", "primary": "#78ADFF", "leader": "#42D6A2",
+    "negative": "#FF9292", "peak": "#F7B955", "threshold": "#A3B5CD",
+    "sidebar_bg": "#0D1626", "sidebar_border": "#304058", "sidebar_text": "#F1F5F9",
+    "sidebar_muted": "#B5C3D5", "sidebar_btn_bg": "#1D2C42", "sidebar_btn_hover": "#2C405B",
+    "sidebar_btn_border": "#50647D", "sidebar_tag_bg": "#253F62",
+    "warn_bg": "#342817", "warn_text": "#FFDC9C", "info_bg": "#192D47", "info_text": "#C2DEFF",
+    "heat_scale": ["#1B2A40", "#253F62", "#315B91", "#457BC1", "#69A0DC"],
+    "template": "plotly_dark", "hover_bg": "#E2E8F0", "hover_text": "#0F172A",
+}
 
 BANK_BRANDS: dict[str, dict[str, str]] = {
     "Banco do Brasil": {
-        "color": "#0038A8",
+        "color": "#0038A8", "dark_color": "#5F91FF",
         "initials": "BB",
         "logo": "banco-do-brasil.png",
     },
-    "Bradesco": {"color": "#CC092F", "initials": "BRA", "logo": "bradesco.png"},
+    "Bradesco": {"color": "#CC092F", "dark_color": "#F7617D", "initials": "BRA", "logo": "bradesco.png"},
     "Itaú": {"color": "#EC7000", "initials": "ITA", "logo": "itau.png"},
     "Santander": {"color": "#EC0000", "initials": "SAN", "logo": "santander.png"},
     "Caixa Econômica Federal": {
-        "color": "#005CA9",
+        "color": "#005CA9", "dark_color": "#52B4F8",
         "initials": "CEF",
         "logo": "caixa.png",
     },
-    "Banco Safra": {"color": "#0C2340", "initials": "SAF", "logo": "safra.png"},
-    "BTG Pactual": {"color": "#001E62", "initials": "BTG", "logo": "btg-pactual.png"},
+    "Banco Safra": {"color": "#0C2340", "dark_color": "#83A9C9", "initials": "SAF", "logo": "safra.png"},
+    "BTG Pactual": {"color": "#001E62", "dark_color": "#829DF4", "initials": "BTG", "logo": "btg-pactual.png"},
     "Banco Inter": {"color": "#FF7A00", "initials": "INT", "logo": "banco-inter.png"},
-    "Nubank": {"color": "#820AD1", "initials": "NU", "logo": "nubank.png"},
-    "C6 Bank": {"color": "#1A1A1A", "initials": "C6", "logo": "c6-bank.png"},
+    "Nubank": {"color": "#820AD1", "dark_color": "#B877EF", "initials": "NU", "logo": "nubank.png"},
+    "C6 Bank": {"color": "#1A1A1A", "dark_color": "#CED4DC", "initials": "C6", "logo": "c6-bank.png"},
     "Banco BMG": {"color": "#FF6B00", "initials": "BMG", "logo": "banco-bmg.png"},
     "Banco Pan": {"color": "#00A8E8", "initials": "PAN", "logo": "banco-pan.png"},
     "Sicredi": {"color": "#3FA110", "initials": "SIC", "logo": "sicredi.png"},
-    "Sicoob": {"color": "#003641", "initials": "SCO", "logo": "sicoob.png"},
+    "Sicoob": {"color": "#003641", "dark_color": "#60C7BB", "initials": "SCO", "logo": "sicoob.png"},
 }
 
 
-def inject_custom_css() -> None:
+def get_theme_palette() -> dict:
+    context = getattr(st, "context", None)
+    theme = getattr(context, "theme", None)
+    mode = "dark" if getattr(theme, "type", "light") == "dark" else "light"
+
+    # O menu pode trocar o tema no navegador antes da próxima execução Python.
+    components = getattr(st.components, "v2", None)
+    if components is not None:
+        sync_theme = components.component(
+            "bankradar_theme_sync",
+            js="""
+            export default function({data, setStateValue, parentElement}) {
+                const app = parentElement.host.closest(".stApp");
+                if (!app) return;
+                let last = data;
+                const sync = () => {
+                    const mode = getComputedStyle(app).colorScheme;
+                    if ((mode === "dark" || mode === "light") && mode !== last) {
+                        last = mode;
+                        setStateValue("mode", mode);
+                    }
+                };
+                const observer = new MutationObserver(sync);
+                observer.observe(app, {attributes: true, attributeFilter: ["class", "style"]});
+                sync();
+                return () => observer.disconnect();
+            }
+            """,
+        )
+        key = "bankradar_theme"
+        previous = st.session_state.get(key, {}).get("mode") or mode
+        with st.container(key="theme_sync"):
+            result = sync_theme(key=key, data=previous, on_mode_change=lambda: None)
+        mode = result.get("mode") or mode
+
+    return DARK_PALETTE if mode == "dark" else LIGHT_PALETTE
+
+
+def get_bank_color(bank_name: str, palette: dict) -> str:
+    brand = BANK_BRANDS[bank_name]
+    if palette["mode"] == "dark":
+        return brand.get("dark_color", brand["color"])
+    return brand["color"]
+
+
+def inject_custom_css(palette: dict) -> None:
     st.html(
         f"""
         <style>
+        .st-key-theme_sync {{ display: none; }}
         .stApp {{
-            font-family: {FONT_FAMILY}; background: {COLOR_CANVAS};
-            --br-gap: 16px; --br-radius: 12px; --br-border: 1px solid {COLOR_BORDER};
+            font-family: {FONT_FAMILY}; background: {palette['canvas']};
+            --br-gap: 16px; --br-radius: 12px; --br-border: 1px solid {palette['border']};
         }}
         .stMainBlockContainer {{
             max-width: 1440px; padding: 4rem clamp(16px, 3vw, 48px) 4rem;
-            color: {COLOR_TEXT};
+            color: {palette['text']};
         }}
-        .stMain h3 {{ color: {COLOR_TEXT}; font: 650 1.2rem/1.4 {FONT_FAMILY}; }}
-        [data-testid="stHeader"] {{ background: {COLOR_CANVAS}; color: {COLOR_TEXT}; }}
-        [data-testid="stHeader"] button {{ color: {COLOR_TEXT}; background: {COLOR_CANVAS}; }}
-        [data-testid="stExpandSidebarButton"] [aria-hidden="true"] {{ color: {COLOR_TEXT}; }}
-        .stMain label, .stMain details summary {{ color: {COLOR_TEXT}; }}
-        .stMain details {{ background: {COLOR_SURFACE}; border-color: {COLOR_BORDER}; }}
-        .stMain [data-testid="stCaptionContainer"] {{ color: {COLOR_MUTED}; }}
-        .stMain hr {{ border-color: {COLOR_BORDER}; }}
-        .stMain [role="tab"] {{ color: {COLOR_MUTED}; font-weight: 550; }}
-        .stMain [role="tab"][aria-selected="true"] {{ color: {COLOR_PRIMARY}; }}
-        .stMain [role="tab"] .react-aria-SelectionIndicator {{ background: {COLOR_PRIMARY}; }}
+        .stMain h3 {{ color: {palette['text']}; font: 650 1.2rem/1.4 {FONT_FAMILY}; }}
+        [data-testid="stHeader"] {{ background: {palette['canvas']}; color: {palette['text']}; }}
+        [data-testid="stHeader"] button {{ color: {palette['text']}; background: {palette['canvas']}; }}
+        [data-testid="stExpandSidebarButton"] [aria-hidden="true"] {{ color: {palette['text']}; }}
+        .stMain label, .stMain details summary {{ color: {palette['text']}; }}
+        .stMain details {{ background: {palette['surface']}; border-color: {palette['border']}; }}
+        .stMain [data-testid="stCaptionContainer"] {{ color: {palette['muted']}; }}
+        .stMain hr {{ border-color: {palette['border']}; }}
+        .stMain [role="tab"] {{ color: {palette['muted']}; font-weight: 550; }}
+        .stMain [role="tab"][aria-selected="true"] {{ color: {palette['primary']}; }}
+        .stMain [role="tab"] .react-aria-SelectionIndicator {{ background: {palette['primary']}; }}
         .stMain [data-testid="stPlotlyChart"] {{
-            background: {COLOR_SURFACE}; border: var(--br-border);
+            background: {palette['surface']}; border: var(--br-border);
             border-radius: var(--br-radius); overflow: clip;
         }}
-        [data-testid="stSidebar"] {{ background: {COLOR_TEXT}; }}
-        [data-testid="stSidebar"] :is(h3, label, hr) {{ color: {COLOR_CANVAS}; }}
-        [data-testid="stSidebar"] hr {{ border-color: #334155; margin-block: 8px; }}
-        [data-testid="stSidebar"] [data-tag] {{ background: #1E3A5F; color: {COLOR_SURFACE}; }}
+        [data-testid="stSidebar"] {{ background: {palette['sidebar_bg']}; }}
+        [data-testid="stSidebar"] :is(h3, label, hr) {{ color: {palette['sidebar_text']}; }}
+        [data-testid="stSidebar"] hr {{ border-color: {palette['sidebar_border']}; margin-block: 8px; }}
+        [data-testid="stSidebar"] [data-tag] {{ background: {palette['sidebar_tag_bg']}; color: {palette['sidebar_text']}; }}
         [data-testid="stSidebar"] h3 {{ font: 600 .875rem/1.5 {FONT_FAMILY}; }}
         [data-testid="stSidebar"] button[kind="secondary"] {{
-            background: #1E293B; border: 1px solid #475569; color: {COLOR_SURFACE};
+            background: {palette['sidebar_btn_bg']}; border: 1px solid {palette['sidebar_btn_border']}; color: {palette['sidebar_text']};
         }}
-        [data-testid="stSidebar"] button[kind="secondary"]:hover {{ background: #334155; }}
-        [data-testid="stSidebar"] button[aria-controls="stSidebar"] {{ color: {COLOR_SURFACE}; }}
-        .br-brand {{ color: {COLOR_SURFACE}; font: 700 1.5rem/1.25 {FONT_FAMILY}; }}
-        .br-brand small {{ display: block; color: #CBD5E1; font: 400 .875rem/1.6 {FONT_FAMILY}; }}
+        [data-testid="stSidebar"] button[kind="secondary"]:hover {{ background: {palette['sidebar_btn_hover']}; }}
+        [data-testid="stSidebar"] button[aria-controls="stSidebar"] {{ color: {palette['sidebar_text']}; }}
+        .br-brand {{ color: {palette['sidebar_text']}; font: 700 1.5rem/1.25 {FONT_FAMILY}; }}
+        .br-brand small {{ display: block; color: {palette['sidebar_muted']}; font: 400 .875rem/1.6 {FONT_FAMILY}; }}
         .br-heading {{
             display: flex; align-items: end; justify-content: space-between;
             flex-wrap: wrap; gap: 8px var(--br-gap); padding-bottom: 8px;
         }}
-        .br-heading h1 {{ color: {COLOR_TEXT}; font: 700 clamp(1.75rem,3vw,2.25rem)/1.2 {FONT_FAMILY};
+        .br-heading h1 {{ color: {palette['text']}; font: 700 clamp(1.75rem,3vw,2.25rem)/1.2 {FONT_FAMILY};
             letter-spacing: -.035em; padding: 0; margin: 0; }}
-        .br-heading p, .br-period, .br-eyebrow {{ color: {COLOR_MUTED}; margin: 4px 0 0; }}
+        .br-heading p, .br-period, .br-eyebrow {{ color: {palette['muted']}; margin: 4px 0 0; }}
         .br-period, .br-eyebrow {{ font-size: .8125rem; font-weight: 600; }}
         .br-period time, .br-kpi-value {{ white-space: nowrap; font-variant-numeric: tabular-nums; }}
         .br-kpi-grid {{
@@ -121,32 +180,32 @@ def inject_custom_css() -> None:
             gap: 12px; margin: 8px 0 16px;
         }}
         .br-kpi-card {{
-            background: {COLOR_SURFACE}; border: var(--br-border); border-radius: var(--br-radius);
+            background: {palette['surface']}; border: var(--br-border); border-radius: var(--br-radius);
             padding: var(--br-gap); display: flex; flex-direction: column; gap: 8px;
             min-width: 0; container-type: inline-size;
         }}
-        .br-kpi-label {{ color: {COLOR_MUTED}; font-size: .8125rem; font-weight: 600; }}
-        .br-kpi-value {{ color: {COLOR_TEXT}; font-size: clamp(1.125rem, 16cqi, 2rem);
+        .br-kpi-label {{ color: {palette['muted']}; font-size: .8125rem; font-weight: 600; }}
+        .br-kpi-value {{ color: {palette['text']}; font-size: clamp(1.125rem, 16cqi, 2rem);
             font-weight: 650; line-height: 1.2; letter-spacing: -.025em; margin-top: auto; }}
         .br-bank-header {{
             display: flex; align-items: center; gap: 12px; padding: 12px var(--br-gap);
-            background: {COLOR_SURFACE}; border: var(--br-border); border-radius: var(--br-radius);
+            background: {palette['surface']}; border: var(--br-border); border-radius: var(--br-radius);
         }}
         .br-bank-mark, .br-bank-mark img, .br-bank-mark svg {{
             width: 44px; height: 44px; flex: 0 0 44px; display: block;
             object-fit: contain; border-radius: 50%;
         }}
-        .br-bank-name {{ color: {COLOR_TEXT}; font-size: 1rem; font-weight: 650; line-height: 1.3; }}
-        .br-bank-caption {{ color: {COLOR_MUTED}; font-size: .8125rem; }}
+        .br-bank-name {{ color: {palette['text']}; font-size: 1rem; font-weight: 650; line-height: 1.3; }}
+        .br-bank-caption {{ color: {palette['muted']}; font-size: .8125rem; }}
         [role="alert"]:has([data-testid="stAlertContentWarning"]) {{
-            background: #FFFBEB; color: #78350F; border-inline-start: 4px solid {COLOR_PEAK};
+            background: {palette['warn_bg']}; color: {palette['warn_text']}; border-inline-start: 4px solid {palette['peak']};
             border-radius: 8px;
         }}
-        [data-testid="stAlertContentWarning"] {{ color: #78350F; }}
+        [data-testid="stAlertContentWarning"] {{ color: {palette['warn_text']}; }}
         .stAlertContainer:has([data-testid="stAlertContentInfo"]) {{
-            background: #EFF6FF; border-inline-start: 4px solid {COLOR_PRIMARY}; border-radius: 8px;
+            background: {palette['info_bg']}; border-inline-start: 4px solid {palette['primary']}; border-radius: 8px;
         }}
-        [data-testid="stAlertContentInfo"] {{ color: #1E3A5F; }}
+        [data-testid="stAlertContentInfo"] {{ color: {palette['info_text']}; }}
         .st-key-matrix_viewport {{ overflow-x: auto; }}
         @media (max-width: 680px) {{
             .stMainBlockContainer {{ padding-inline: 16px; }}
@@ -161,14 +220,14 @@ def inject_custom_css() -> None:
     )
 
 
-def _style_figure(fig: go.Figure, *, height: int | None = None) -> go.Figure:
+def _style_figure(fig: go.Figure, palette: dict, *, height: int | None = None) -> go.Figure:
     layout: dict = {
-        "template": "plotly_white",
-        "paper_bgcolor": COLOR_SURFACE, "plot_bgcolor": COLOR_SURFACE,
-        "font": {"color": COLOR_TEXT, "family": FONT_FAMILY, "size": 12},
+        "template": palette["template"],
+        "paper_bgcolor": palette['surface'], "plot_bgcolor": palette['surface'],
+        "font": {"color": palette['text'], "family": FONT_FAMILY, "size": 12},
         "title_font": {"size": 16}, "title_x": .04,
         "separators": ",.",
-        "hoverlabel": {"bgcolor": COLOR_TEXT, "font_color": COLOR_SURFACE, "align": "left"},
+        "hoverlabel": {"bgcolor": palette["hover_bg"], "font_color": palette["hover_text"], "align": "left"},
         "legend": {"orientation": "h", "yref": "container", "y": 0, "x": 0,
                    "yanchor": "bottom", "font": {"size": 12}},
         "margin": {"l": 16, "r": 20, "t": 56, "b": 48},
@@ -176,10 +235,10 @@ def _style_figure(fig: go.Figure, *, height: int | None = None) -> go.Figure:
     if height is not None:
         layout["height"] = height
     fig.update_layout(**layout)
-    axes = dict(automargin=True, zerolinecolor=COLOR_BORDER, tickfont_color=COLOR_MUTED,
-                title_font=dict(size=12, color=COLOR_MUTED), title_standoff=8)
+    axes = dict(automargin=True, zerolinecolor=palette['border'], tickfont_color=palette['muted'],
+                title_font=dict(size=12, color=palette['muted']), title_standoff=8)
     fig.update_xaxes(**axes, showgrid=False, nticks=5)
-    fig.update_yaxes(**axes, gridcolor=COLOR_BORDER)
+    fig.update_yaxes(**axes, gridcolor=palette['border'])
     return fig
 
 
@@ -388,13 +447,14 @@ def build_ranking_chart(
     ranking_df: pd.DataFrame,
     insufficient_data: bool,
     title: str,
+    palette: dict,
 ) -> go.Figure:
     active = ranking_df[ranking_df["mentions"] > 0].iloc[::-1].copy()
     labels = [f"{row.position}º {row.bank}" for row in active.itertuples()]
     colors = [
-        COLOR_LEADER
+        palette['leader']
         if (not insufficient_data and row.position == 1)
-        else COLOR_PRIMARY
+        else palette['primary']
         for row in active.itertuples()
     ]
     bar_texts = [
@@ -422,7 +482,7 @@ def build_ranking_chart(
             ),
         )
     )
-    _style_figure(fig, height=max(256, len(active) * 48 + 112))
+    _style_figure(fig, palette, height=max(256, len(active) * 48 + 112))
     fig.update_layout(
         title=chart_title,
         xaxis_title="Participação nas menções (%)",
@@ -433,7 +493,7 @@ def build_ranking_chart(
     )
     fig.update_yaxes(showgrid=False, tickmode="array", tickvals=labels,
                      ticktext=["<br>".join(wrap(label, 18)) for label in labels])
-    fig.update_xaxes(showgrid=True, gridcolor=COLOR_BORDER)
+    fig.update_xaxes(showgrid=True, gridcolor=palette['border'])
     return fig
 
 
@@ -448,7 +508,7 @@ def format_ranking_table(ranking_df: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def render_ranking_section(df: pd.DataFrame, summary: dict, ranking_general: pd.DataFrame) -> None:
+def render_ranking_section(df: pd.DataFrame, summary: dict, ranking_general: pd.DataFrame, palette: dict) -> None:
     st.subheader("Ranking & Share of Voice")
     tab_general, tab_highlights = st.tabs(["Geral", "Apenas Destaques"])
     insufficient = summary["insufficient_data"]
@@ -458,7 +518,7 @@ def render_ranking_section(df: pd.DataFrame, summary: dict, ranking_general: pd.
             st.info("Nenhuma menção encontrada para os filtros selecionados.")
         else:
             st.plotly_chart(
-                build_ranking_chart(ranking_general, insufficient, "Menções gerais"),
+                build_ranking_chart(ranking_general, insufficient, "Menções gerais", palette),
                 width="stretch",
                 theme=None,
                 key="chart_ranking_general",
@@ -476,6 +536,7 @@ def render_ranking_section(df: pd.DataFrame, summary: dict, ranking_general: pd.
                     ranking_highlights,
                     insufficient,
                     "Menções em destaque",
+                    palette,
                 ),
                 width="stretch",
                 theme=None,
@@ -485,7 +546,7 @@ def render_ranking_section(df: pd.DataFrame, summary: dict, ranking_general: pd.
             st.dataframe(format_ranking_table(ranking_highlights), width="stretch", hide_index=True)
 
 
-def render_source_matrix_section(df: pd.DataFrame) -> None:
+def render_source_matrix_section(df: pd.DataFrame, palette: dict) -> None:
     st.subheader("Matriz Banco × Fonte")
     matrix = calculate_source_matrix(df)
     if matrix.empty:
@@ -496,10 +557,10 @@ def render_source_matrix_section(df: pd.DataFrame) -> None:
         matrix,
         text_auto=True,
         aspect="auto",
-        color_continuous_scale=HEAT_SCALE,
+        color_continuous_scale=palette["heat_scale"],
         labels=dict(x="Fonte", y="Banco", color="Menções"),
     )
-    _style_figure(fig, height=max(320, len(matrix.index) * 40 + 160))
+    _style_figure(fig, palette, height=max(320, len(matrix.index) * 40 + 160))
     fig.update_traces(xgap=2, ygap=2,
                       hovertemplate="<b>%{y}</b><br>%{x}<br>Menções: %{z:,d}<extra></extra>")
     fig.update_layout(margin_t=16, coloraxis_colorbar=dict(
@@ -577,7 +638,7 @@ def _comparison_date_range(df: pd.DataFrame) -> tuple[pd.Timestamp, pd.Timestamp
     return dates.min().tz_localize(None).normalize(), dates.max().tz_localize(None).normalize()
 
 
-def render_bank_comparison(filtered_df: pd.DataFrame) -> None:
+def render_bank_comparison(filtered_df: pd.DataFrame, palette: dict) -> None:
     st.subheader("Comparativo entre bancos")
     st.caption("Todos os indicadores abaixo respeitam o período e as fontes selecionados na barra lateral.")
 
@@ -628,12 +689,12 @@ def render_bank_comparison(filtered_df: pd.DataFrame) -> None:
                     y=daily[bank],
                     mode="lines+markers",
                     name=bank,
-                    line=dict(color=BANK_BRANDS[bank]["color"], width=2.5),
+                    line=dict(color=get_bank_color(bank, palette), width=2.5),
                     marker=dict(size=6),
                     hovertemplate=f"<b>{escape(bank)}</b><br>%{{x|%d/%m/%Y}}<br>Menções: %{{y}}<extra></extra>",
                 )
             )
-        _style_figure(fig_daily, height=390)
+        _style_figure(fig_daily, palette, height=390)
         fig_daily.update_layout(
             title="Evolução diária",
             xaxis_title="Data de coleta",
@@ -662,19 +723,19 @@ def render_bank_comparison(filtered_df: pd.DataFrame) -> None:
             color="bank",
             barmode="group",
             color_discrete_map={
-                bank_a: BANK_BRANDS[bank_a]["color"],
-                bank_b: BANK_BRANDS[bank_b]["color"],
+                bank_a: get_bank_color(bank_a, palette),
+                bank_b: get_bank_color(bank_b, palette),
             },
             labels={"source": "Fonte", "mentions": "Menções", "bank": "Banco"},
             title="Presença por fonte",
         )
         fig_sources.update_traces(hovertemplate="%{x}<br>Menções: %{y}<extra>%{fullData.name}</extra>")
-        _style_figure(fig_sources, height=410)
+        _style_figure(fig_sources, palette, height=410)
         fig_sources.update_yaxes(rangemode="tozero", tickformat=",d", nticks=6)
         st.plotly_chart(fig_sources, width="stretch", theme=None, key="chart_bank_comparison_sources")
 
 
-def render_weekly_variation_section(df: pd.DataFrame) -> None:
+def render_weekly_variation_section(df: pd.DataFrame, palette: dict) -> None:
     st.subheader("Variação Semanal")
     weekly = calculate_weekly_variation(df, all_banks=ALL_BANKS)
     prev_start = weekly["previous_week_start"].strftime("%d/%m/%Y")
@@ -701,17 +762,17 @@ def render_weekly_variation_section(df: pd.DataFrame) -> None:
         }
     )
     def variation_style(value: str) -> str:
-        color = COLOR_LEADER if value.startswith("+") else COLOR_MUTED
+        color = palette['leader'] if value.startswith("+") else palette['muted']
         if value.startswith("-"):
-            color = COLOR_NEGATIVE
-        return f"color: {color}; background-color: {COLOR_SURFACE}"
+            color = palette['negative']
+        return f"color: {color}; background-color: {palette['surface']}"
 
     st.dataframe(display_table.style.map(variation_style, subset=["Variação"]),
                  width="stretch", hide_index=True, row_height=32,
                  column_config={"Variação": st.column_config.TextColumn(alignment="right")})
 
 
-def render_daily_peaks_section(df: pd.DataFrame) -> None:
+def render_daily_peaks_section(df: pd.DataFrame, palette: dict) -> None:
     st.subheader("Série Diária e Picos de Menções")
     daily_df = detect_daily_peaks(df)
     if daily_df.empty:
@@ -734,8 +795,8 @@ def render_daily_peaks_section(df: pd.DataFrame) -> None:
             y=daily_df["mentions"],
             mode="lines+markers",
             name="Menções diárias",
-            line=dict(color=COLOR_PRIMARY, width=2.5),
-            marker=dict(size=6, color=COLOR_PRIMARY),
+            line=dict(color=palette['primary'], width=2.5),
+            marker=dict(size=6, color=palette['primary']),
             customdata=dates_br,
             hovertemplate="Data: %{customdata}<br>Menções: %{y}<extra></extra>",
         )
@@ -752,7 +813,7 @@ def render_daily_peaks_section(df: pd.DataFrame) -> None:
                 y=daily_df["threshold"],
                 mode="lines",
                 name="Limiar de pico (média + 2σ)",
-                line=dict(color=COLOR_THRESHOLD, width=1.8, dash="dash"),
+                line=dict(color=palette['threshold'], width=1.8, dash="dash"),
                 customdata=list(zip(dates_br, threshold_hover)),
                 hovertemplate="Data: %{customdata[0]}<br>Limiar: %{customdata[1]}<extra></extra>",
             )
@@ -772,7 +833,7 @@ def render_daily_peaks_section(df: pd.DataFrame) -> None:
                 y=peaks_df["mentions"],
                 mode="markers",
                 name="Pico detectado",
-                marker=dict(color=COLOR_PEAK, size=12, symbol="diamond", line=dict(width=2, color=COLOR_SURFACE)),
+                marker=dict(color=palette['peak'], size=12, symbol="diamond", line=dict(width=2, color=palette['surface'])),
                 customdata=list(zip(peaks_br, peaks_thresh)),
                 hovertemplate=(
                     "<b>Pico atípico</b><br>Data: %{customdata[0]}<br>Menções: %{y}<br>"
@@ -781,7 +842,7 @@ def render_daily_peaks_section(df: pd.DataFrame) -> None:
             )
         )
 
-    _style_figure(fig, height=400)
+    _style_figure(fig, palette, height=400)
     fig.update_layout(
         xaxis_title="Data (horário de São Paulo)",
         yaxis_title="Menções",
@@ -847,7 +908,8 @@ def render_latest_mentions_section(df: pd.DataFrame) -> None:
 
 def main() -> None:
     st.set_page_config(page_title="BankRadar", page_icon="📊", layout="wide")
-    inject_custom_css()
+    palette = get_theme_palette()
+    inject_custom_css(palette)
 
     try:
         with st.spinner("Carregando menções do banco de dados..."):
@@ -868,17 +930,17 @@ def main() -> None:
 
     with overview_tab:
         render_kpis(summary, total_mentions)
-        render_ranking_section(filtered_df, summary, ranking_general)
+        render_ranking_section(filtered_df, summary, ranking_general, palette)
         st.divider()
-        render_source_matrix_section(filtered_df)
+        render_source_matrix_section(filtered_df, palette)
 
     with comparison_tab:
-        render_bank_comparison(filtered_df)
+        render_bank_comparison(filtered_df, palette)
 
     with trends_tab:
-        render_weekly_variation_section(filtered_df)
+        render_weekly_variation_section(filtered_df, palette)
         st.divider()
-        render_daily_peaks_section(filtered_df)
+        render_daily_peaks_section(filtered_df, palette)
 
     with articles_tab:
         render_latest_mentions_section(filtered_df)
