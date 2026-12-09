@@ -864,12 +864,16 @@ def render_latest_mentions_section(df: pd.DataFrame) -> None:
         st.info("Nenhuma menção encontrada para exibição na tabela de atribuição.")
         return
 
-    working = df.copy()
-    working["_collected_sp"] = to_sao_paulo_series(working["collected_at"])
-    working = working.sort_values(by="_collected_sp", ascending=False)
+    # A consulta já retorna a coleta em collected_at quando falta a publicação.
+    article_date = df["published_at"].fillna(df["collected_at"])
+    working = df.assign(
+        article_date=pd.to_datetime(article_date, utc=True).dt.tz_convert(TZ),
+        date_source=df["published_at"].notna().map({True: "Publicação", False: "Coleta"}),
+    ).sort_values("article_date", ascending=False)
     mentions_table = pd.DataFrame(
         {
-            "Data": working["_collected_sp"].dt.tz_localize(None),
+            "Data": working["article_date"],
+            "Origem da data": working["date_source"],
             "Fonte": working["source"],
             "Banco": working["bank"],
             "Nível": working["level"],
@@ -884,10 +888,11 @@ def render_latest_mentions_section(df: pd.DataFrame) -> None:
         row_height=36,
         column_config={
             "Data": st.column_config.DatetimeColumn(
-                "Data",
-                width=152,
+                "Data (Brasília)",
+                width=184,
                 format="DD/MM/YYYY HH:mm",
-                help="Data/hora de coleta no fuso America/Sao_Paulo",
+                timezone=TZ,
+                help="Data de publicação ou, quando indisponível, de coleta. Horário de Brasília.",
             ),
             "Fonte": st.column_config.TextColumn("Fonte", width="medium"),
             "Banco": st.column_config.TextColumn("Banco", width=184),
